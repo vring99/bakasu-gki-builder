@@ -44,7 +44,7 @@ class ProWorkflowTests(unittest.TestCase):
                     self.assertEqual(schema["default"], selected_default, path.name)
                     if schema["type"] == "choice":
                         if path.name in FULL_ENTRIES:
-                            expected = [version for version in KERNEL_PINS if version != "35315"]
+                            expected = list(KERNEL_PINS)
                         else:
                             expected = ["35275"]
                             if path.name == "kernel-custom.yml":
