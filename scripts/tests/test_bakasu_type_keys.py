@@ -1,8 +1,10 @@
 """Keep external SUSFS repair scoped to the selected native Pro release."""
 import os
+import json
 from pathlib import Path
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 import yaml
@@ -27,10 +29,26 @@ class NativeTypeKeysWorkflowTests(unittest.TestCase):
             index = next(i for i, step in enumerate(source)
                          if step.get("id") == "bakasu_susfs_type_keys")
             step = source[index]
-            expected = ("inputs.ksu_variant == 'BakaSU Pro' && "
-                        "(inputs.bakasu_version == '35285' || inputs.bakasu_version == '35295') && inputs.enable_susfs") if GKI else (
-                        "(inputs.BAKASU_VERSION == '35285' || inputs.BAKASU_VERSION == '35295') && env.KERNEL_VERSION != '6.18'")
-            self.assertEqual(step["if"], expected, name)
+            # Exercise the actual version predicate, including the release that
+            # regressed and future versions, rather than blessing a fixed allowlist.
+            condition = step["if"].replace("&&", " and ").replace("||", " or ")
+            for version in ("35275", "35285", "35295", "35305", "35315", "40000", "99999"):
+                for variant, susfs, kernel in (("BakaSU Pro", True, "6.6"),
+                                               ("Official", True, "6.6"),
+                                               ("BakaSU Pro", False, "6.6"),
+                                               ("BakaSU Pro", True, "6.18")):
+                    if not GKI and (variant != "BakaSU Pro" or not susfs):
+                        continue  # OnePlus checks SUSFS in its script body.
+                    inputs = SimpleNamespace(ksu_variant=variant, bakasu_version=version,
+                                             BAKASU_VERSION=version, enable_susfs=susfs)
+                    actual = eval(condition, {"__builtins__": {}, "fromJSON": json.loads},
+                                  {"inputs": inputs, "env": SimpleNamespace(KERNEL_VERSION=kernel)})
+                    expected = int(version) >= 35285 and variant == "BakaSU Pro" and susfs
+                    if not GKI:
+                        expected = expected and kernel != "6.18"
+                    with self.subTest(builder=name, version=version, variant=variant,
+                                      susfs=susfs, kernel=kernel):
+                        self.assertEqual(bool(actual), expected)
             before = "\n".join(s.get("run", "") for s in source[:index])
             self.assertIn('scripts/checkout_bakasu.sh" "$BAKASU_COMMIT"', before)
             helper = (ROOT / "scripts/checkout_bakasu.sh").read_text(encoding="utf-8")

@@ -1132,7 +1132,7 @@ jobs:
 
       - name: Repair native BakaSU Pro SUSFS type keys
         id: bakasu_susfs_type_keys
-        if: inputs.ksu_variant == 'BakaSU Pro' && (inputs.bakasu_version == '35285' || inputs.bakasu_version == '35295') && inputs.enable_susfs
+        if: inputs.ksu_variant == 'BakaSU Pro' && inputs.enable_susfs && fromJSON(inputs.bakasu_version) >= 35285
         run: |
           KSU_SOURCE="$KERNEL_ROOT/KernelSU"
           python3 "$KSU_SOURCE/scripts/susfs_type_keys.py" --file "$KERNEL_ROOT/common/fs/susfs.c"
