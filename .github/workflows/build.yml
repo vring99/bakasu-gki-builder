@@ -62,7 +62,7 @@ on:
         description: "启用 Unicode 绕过修复"
         required: false
         type: boolean
-        default: true
+        default: false
       use_zram:
         required: true
         type: boolean
