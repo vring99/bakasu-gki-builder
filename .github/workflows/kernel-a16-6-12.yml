@@ -54,7 +54,7 @@ on:
         description: "启用 Unicode 绕过修复"
         required: false
         type: boolean
-        default: true
+        default: false
       use_bbg:
         description: "启用 BBG 防格机"
         required: true
@@ -105,7 +105,7 @@ on:
       use_uni:
         required: false
         type: boolean
-        default: true
+        default: false
       use_bbg:
         required: true
         type: boolean

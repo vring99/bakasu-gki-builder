@@ -29,7 +29,7 @@ on:
         description: "启用 Unicode 绕过修复"
         required: false
         type: boolean
-        default: true
+        default: false
       cancel_susfs:
         description: "禁用 SUSFS（官方 6.18 支持尚未发布，保持勾选）"
         required: false
@@ -55,7 +55,7 @@ on:
       use_uni:
         required: false
         type: boolean
-        default: true
+        default: false
       cancel_susfs:
         required: false
         type: boolean

@@ -76,7 +76,7 @@ on:
       use_uni:
         description: "启用 Unicode 绕过修复"
         type: boolean
-        default: true
+        default: false
       use_zram:
         description: "启用 ZRAM 增强算法"
         type: boolean

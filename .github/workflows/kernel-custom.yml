@@ -89,7 +89,7 @@ on:
         description: "启用 Unicode 绕过修复"
         required: false
         type: boolean
-        default: true
+        default: false
       use_zram:
         description: "启用 ZRAM 增强算法"
         required: true
