@@ -111,6 +111,7 @@ jobs:
         if: inputs.ksu_variant == 'BakaSU Pro'
         run: |
           case "$BAKASU_VERSION" in
+            35315) commit=0fd0f0cd80736138625caab4ff8fe2155e7e5edd ;;
             35305) commit=5d3c0d1ac8deaa5117526b07c5dca1b451a03c7c ;;
             35295) commit=36c14ab8cd7b69a707f6dd3aabd5805a837036fd ;;
             35285) commit=7f9baf5baf904edcbc9f339c792215b32fae0be0 ;;
@@ -1156,6 +1157,15 @@ jobs:
             kernel/preinit/preinit.c kernel/preinit/preinit.h \
             kernel/manager/apk_sign.c kernel/manager/manager_sign.h
           echo "Using BakaSU Pro native integration; no SELinux source overlay"
+
+      - name: Run BakaSU Pro 35315 SUSFS C fixtures
+        id: bakasu_susfs_c_fixtures
+        if: inputs.ksu_variant == 'BakaSU Pro' && inputs.enable_susfs && inputs.bakasu_version == '35315'
+        working-directory: ${{ env.KERNEL_ROOT }}/KernelSU
+        run: |
+          export CC="$(command -v cc)"
+          test -x "$CC"
+          python3 -m unittest -v scripts.tests.test_susfs_type_keys scripts.tests.test_susfs_context_buffer
 
       - name: Repair native BakaSU Pro SUSFS type keys
         id: bakasu_susfs_type_keys

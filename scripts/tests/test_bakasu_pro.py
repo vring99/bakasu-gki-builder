@@ -19,6 +19,7 @@ KERNEL_PINS = {
     "35285": "7f9baf5baf904edcbc9f339c792215b32fae0be0",
     "35295": "36c14ab8cd7b69a707f6dd3aabd5805a837036fd",
     "35305": "5d3c0d1ac8deaa5117526b07c5dca1b451a03c7c",
+    "35315": "0fd0f0cd80736138625caab4ff8fe2155e7e5edd",
 }
 FULL_ENTRIES = {
     "kernel-a12-5-10.yml", "kernel-a13-5-15.yml", "kernel-a14-6-1.yml",
@@ -42,7 +43,12 @@ class ProWorkflowTests(unittest.TestCase):
                     selected_default = "35295" if path.name in FULL_ENTRIES or path.name in BUILDERS else "35275"
                     self.assertEqual(schema["default"], selected_default, path.name)
                     if schema["type"] == "choice":
-                        expected = list(KERNEL_PINS) if path.name in FULL_ENTRIES else ["35275"]
+                        if path.name in FULL_ENTRIES:
+                            expected = [version for version in KERNEL_PINS if version != "35315"]
+                        else:
+                            expected = ["35275"]
+                            if path.name == "kernel-custom.yml":
+                                expected.append("35315")
                         self.assertEqual(schema["options"], expected)
             for job in workflow.get("jobs", {}).values():
                 selected = job.get("with", {}).get(INPUT)
@@ -53,6 +59,14 @@ class ProWorkflowTests(unittest.TestCase):
                         fallback = "35295" if path.name in FULL_ENTRIES else "35275"
                         self.assertIn(selected, ("35275", "${{ inputs." + INPUT + " }}",
                                                  "${{ inputs." + INPUT + " || '" + fallback + "' }}"))
+
+    def test_35315_single_kernel_entry_has_no_matrix_or_legacy_manager(self):
+        jobs = read("kernel-custom.yml")["jobs"]
+        kernel = jobs["build-custom-kernel"]
+        self.assertNotIn("strategy", kernel)
+        self.assertEqual(kernel["uses"], "./.github/workflows/build.yml")
+        self.assertEqual(kernel["with"]["onlyAk3"], "${{ inputs.onlyAk3 || false }}")
+        self.assertEqual(jobs["get-ksu-manager"]["if"], "inputs.bakasu_version != '35315'")
 
     def test_builders_use_native_source_without_overwriting_it(self):
         for name in BUILDERS:
