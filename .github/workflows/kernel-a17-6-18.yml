@@ -79,6 +79,7 @@ jobs:
             os_patch_level: "2026-06"
           - sub_level: "32"
             os_patch_level: "2026-09"
+            source_revision: "r17"
     uses: ./.github/workflows/build.yml
     secrets: inherit
     with:
@@ -86,6 +87,7 @@ jobs:
       kernel_version: "6.18"
       sub_level: ${{ matrix.sub_level }}
       os_patch_level: ${{ matrix.os_patch_level }}
+      source_revision: ${{ matrix.source_revision }}
       ksu_variant: "BakaSU Pro"
       ksu_branch: "Stable(标准)"
       bakasu_version: ${{ inputs.bakasu_version || '35295' }}

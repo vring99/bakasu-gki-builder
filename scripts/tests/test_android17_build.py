@@ -69,14 +69,15 @@ class Android17WorkflowTests(unittest.TestCase):
         for event in ("workflow_dispatch", "workflow_call"):
             inputs = events[event]["inputs"]
             self.assertIs(inputs["cancel_susfs"]["default"], True)
-            self.assertIs(inputs["use_uni"]["default"], True)
+            self.assertIs(inputs["use_uni"]["default"], False)
             self.assertIn("onlyAk3", inputs)
         job = workflow["jobs"]["build-kernel-a17-6-18"]
         self.assertEqual(job["strategy"]["matrix"]["include"], [
             {"sub_level": "20", "os_patch_level": "2026-04"},
             {"sub_level": "21", "os_patch_level": "2026-06"},
-            {"sub_level": "32", "os_patch_level": "2026-09"},
+            {"sub_level": "32", "os_patch_level": "2026-09", "source_revision": "r17"},
         ])
+        self.assertEqual(job["with"]["source_revision"], "${{ matrix.source_revision }}")
         self.assertEqual(job["with"]["enable_susfs"], "${{ !inputs.cancel_susfs }}")
         self.assertEqual(job["with"]["use_uni"], "${{ inputs.use_uni }}")
         for flag in ("use_zram", "use_kpm", "use_bbg", "supp_op"):

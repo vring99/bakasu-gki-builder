@@ -184,6 +184,10 @@ jobs:
 
           - sub_level: "252"
             os_patch_level: "2026-04"
+          - sub_level: "269"
+            os_patch_level: "2026-10"
+            source_revision: "r2"
+            revision: "r2"
     uses: ./.github/workflows/build.yml
     secrets: inherit
     with:
@@ -191,6 +195,7 @@ jobs:
       kernel_version: "5.10"
       sub_level: ${{ matrix.sub_level }}
       os_patch_level: ${{ matrix.os_patch_level }}
+      source_revision: ${{ matrix.source_revision }}
       revision: ${{ matrix.revision }}
       ksu_variant: ${{ inputs.kernelsu_variant }}
       ksu_branch: ${{ inputs.kernelsu_branch }}

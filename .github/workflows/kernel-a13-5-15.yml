@@ -170,6 +170,9 @@ jobs:
             os_patch_level: "2026-03"
           - sub_level: "206"
             os_patch_level: "2026-06"
+          - sub_level: "211"
+            os_patch_level: "2026-09"
+            source_revision: "r6"
 
 
     uses: ./.github/workflows/build.yml
@@ -179,6 +182,7 @@ jobs:
       kernel_version: "5.15"
       sub_level: ${{ matrix.sub_level }}
       os_patch_level: ${{ matrix.os_patch_level }}
+      source_revision: ${{ matrix.source_revision }}
       ksu_variant: ${{ inputs.kernelsu_variant }}
       ksu_branch: ${{ inputs.kernelsu_branch }}
       bakasu_version: ${{ inputs.bakasu_version || '35295' }}

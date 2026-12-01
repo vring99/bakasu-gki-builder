@@ -104,28 +104,40 @@ class ProWorkflowTests(unittest.TestCase):
                     if version in KERNEL_PINS:
                         self.assertEqual(path.read_text().strip(), "BAKASU_COMMIT=" + KERNEL_PINS[version])
 
-    def test_fixed_35285_matrix_restores_23(self):
+    def test_android16_matrix_keeps_6_12_23_and_make_builder(self):
         job = read("kernel-a16-6-12.yml")["jobs"]["build-kernel-a16-6-12"]
         self.assertEqual(job["strategy"]["matrix"]["include"], [
             {"sub_level": "23", "os_patch_level": "2025-06", "source_revision": "r58"},
             {"sub_level": "30", "os_patch_level": "2025-07", "source_revision": "r29"},
             {"sub_level": "38", "os_patch_level": "2025-08", "source_revision": "r26"},
             {"sub_level": "58", "os_patch_level": "2025-12"},
-            {"sub_level": "69", "os_patch_level": "2026-03"}])
+            {"sub_level": "69", "os_patch_level": "2026-03"},
+            {"sub_level": "92", "os_patch_level": "2026-09", "source_revision": "r18"}])
         self.assertEqual(job["uses"], "./.github/workflows/build-make.yml")
 
-    def test_full_matrix_builds_all_80_targets(self):
-        expected = {"kernel-a12-5-10.yml": 16, "kernel-a13-5-15.yml": 21,
-                    "kernel-a14-6-1.yml": 22, "kernel-a15-6-6.yml": 13,
-                    "kernel-a16-6-12.yml": 5, "kernel-a17-6-18.yml": 3}
-        for name, count in expected.items():
+    def test_full_matrix_preserves_targets_and_selects_latest_revisions(self):
+        expected = {
+            "kernel-a12-5-10.yml": (17, "269", "2026-10", "r2"),
+            "kernel-a13-5-15.yml": (22, "211", "2026-09", "r6"),
+            "kernel-a14-6-1.yml": (23, "176", "2026-09", "r10"),
+            "kernel-a15-6-6.yml": (14, "143", "2026-10", "r4"),
+            "kernel-a16-6-12.yml": (6, "92", "2026-09", "r18"),
+            "kernel-a17-6-18.yml": (3, "32", "2026-09", "r17"),
+        }
+        for name, (count, sublevel, month, revision) in expected.items():
             job = next(iter(read(name)["jobs"].values()))
             matrix = job["strategy"]["matrix"]["include"]
             self.assertEqual(len(matrix), count, name)
+            self.assertEqual(len({(row["sub_level"], row["os_patch_level"]) for row in matrix}), count, name)
+            latest = {"sub_level": sublevel, "os_patch_level": month, "source_revision": revision}
+            if name == "kernel-a12-5-10.yml":
+                latest["revision"] = revision
+                self.assertEqual(job["with"]["revision"], "${{ matrix.revision }}")
+            self.assertEqual(matrix[-1], latest, name)
+            self.assertEqual(job["with"]["source_revision"], "${{ matrix.source_revision }}", name)
             if name == "kernel-a15-6-6.yml":
                 self.assertEqual([item for item in matrix if item["sub_level"] == "89"],
                                  [{"sub_level": "89", "os_patch_level": "2025-06"}])
-        self.assertEqual(sum(expected.values()), 80)
 
     @unittest.skipUnless(GKI, "GKI manager workflow only")
     def test_manager_uses_private_signed_artifact(self):
