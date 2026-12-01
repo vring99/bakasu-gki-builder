@@ -112,28 +112,31 @@ class ProWorkflowTests(unittest.TestCase):
             {"sub_level": "38", "os_patch_level": "2025-08", "source_revision": "r26"},
             {"sub_level": "58", "os_patch_level": "2025-12"},
             {"sub_level": "69", "os_patch_level": "2026-03"},
+            {"sub_level": "81", "os_patch_level": "2026-06", "source_revision": "r47"},
             {"sub_level": "92", "os_patch_level": "2026-09", "source_revision": "r18"}])
         self.assertEqual(job["uses"], "./.github/workflows/build-make.yml")
 
     def test_full_matrix_preserves_targets_and_selects_latest_revisions(self):
         expected = {
-            "kernel-a12-5-10.yml": (17, "269", "2026-10", "r2"),
-            "kernel-a13-5-15.yml": (22, "211", "2026-09", "r6"),
-            "kernel-a14-6-1.yml": (23, "176", "2026-09", "r10"),
-            "kernel-a15-6-6.yml": (14, "143", "2026-10", "r4"),
-            "kernel-a16-6-12.yml": (6, "92", "2026-09", "r18"),
-            "kernel-a17-6-18.yml": (3, "32", "2026-09", "r17"),
+            "kernel-a12-5-10.yml": (18, (("257", "2026-07", "r3"), ("269", "2026-10", "r2"))),
+            "kernel-a13-5-15.yml": (22, (("211", "2026-09", "r6"),)),
+            "kernel-a14-6-1.yml": (24, (("172", "2026-06", "r21"), ("176", "2026-09", "r10"))),
+            "kernel-a15-6-6.yml": (15, (("139", "2026-07", "r20"), ("143", "2026-10", "r4"))),
+            "kernel-a16-6-12.yml": (7, (("81", "2026-06", "r47"), ("92", "2026-09", "r18"))),
+            "kernel-a17-6-18.yml": (3, (("32", "2026-09", "r17"),)),
         }
-        for name, (count, sublevel, month, revision) in expected.items():
+        for name, (count, releases) in expected.items():
             job = next(iter(read(name)["jobs"].values()))
             matrix = job["strategy"]["matrix"]["include"]
             self.assertEqual(len(matrix), count, name)
-            self.assertEqual(len({(row["sub_level"], row["os_patch_level"]) for row in matrix}), count, name)
-            latest = {"sub_level": sublevel, "os_patch_level": month, "source_revision": revision}
+            self.assertEqual(len({row["sub_level"] for row in matrix}), count, name)
+            latest = [{"sub_level": sublevel, "os_patch_level": month, "source_revision": revision}
+                      for sublevel, month, revision in releases]
             if name == "kernel-a12-5-10.yml":
-                latest["revision"] = revision
+                for row in latest:
+                    row["revision"] = row["source_revision"]
                 self.assertEqual(job["with"]["revision"], "${{ matrix.revision }}")
-            self.assertEqual(matrix[-1], latest, name)
+            self.assertEqual(matrix[-len(latest):], latest, name)
             self.assertEqual(job["with"]["source_revision"], "${{ matrix.source_revision }}", name)
             if name == "kernel-a15-6-6.yml":
                 self.assertEqual([item for item in matrix if item["sub_level"] == "89"],
