@@ -32,7 +32,7 @@ class NativeTypeKeysWorkflowTests(unittest.TestCase):
             # Exercise the actual version predicate, including the release that
             # regressed and future versions, rather than blessing a fixed allowlist.
             condition = step["if"].replace("&&", " and ").replace("||", " or ")
-            for version in ("35275", "35285", "35295", "35305", "35315", "40000", "99999"):
+            for version in ("35275", "35285", "35295", "35305", "35315", "35325", "40000", "99999"):
                 for variant, susfs, kernel in (("BakaSU Pro", True, "6.6"),
                                                ("Official", True, "6.6"),
                                                ("BakaSU Pro", False, "6.6"),

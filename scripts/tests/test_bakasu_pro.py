@@ -20,6 +20,7 @@ KERNEL_PINS = {
     "35295": "36c14ab8cd7b69a707f6dd3aabd5805a837036fd",
     "35305": "5d3c0d1ac8deaa5117526b07c5dca1b451a03c7c",
     "35315": "2788f3f20daed12160106294f0bb3c98aa7672f2",
+    "35325": "ddc06daf026867e537a3c8d532f1223d5b3cc920",
 }
 FULL_ENTRIES = {
     "kernel-a12-5-10.yml", "kernel-a13-5-15.yml", "kernel-a14-6-1.yml",
@@ -48,7 +49,7 @@ class ProWorkflowTests(unittest.TestCase):
                         else:
                             expected = ["35275"]
                             if path.name == "kernel-custom.yml":
-                                expected.append("35315")
+                                expected.extend(("35315", "35325"))
                         self.assertEqual(schema["options"], expected)
             for job in workflow.get("jobs", {}).values():
                 selected = job.get("with", {}).get(INPUT)
@@ -66,7 +67,17 @@ class ProWorkflowTests(unittest.TestCase):
         self.assertNotIn("strategy", kernel)
         self.assertEqual(kernel["uses"], "./.github/workflows/build.yml")
         self.assertEqual(kernel["with"]["onlyAk3"], "${{ inputs.onlyAk3 || false }}")
-        self.assertEqual(jobs["get-ksu-manager"]["if"], "inputs.bakasu_version != '35315'")
+        self.assertEqual(jobs["get-ksu-manager"]["if"],
+                         "inputs.bakasu_version != '35315' && inputs.bakasu_version != '35325'")
+
+    def test_source_preflight_checks_latest_release(self):
+        job = read("bakasu-source-check.yml")["jobs"]["verify-source"]
+        run = next(s["run"] for s in job["steps"] if "scripts/checkout_bakasu.sh" in s.get("run", ""))
+        self.assertIn('scripts/checkout_bakasu.sh" ' + KERNEL_PINS["35325"], run)
+        self.assertIn("grep -Fx 'KSU_VERSION := 35325'", run)
+        self.assertIn("grep -Fx '4.3.0'", run)
+        self.assertIn('extra["managerVersionCode"] = 35325', run)
+        self.assertIn('const MAINTENANCE_VERSION_CODE: u32 = 35325;', run)
 
     def test_builders_use_native_source_without_overwriting_it(self):
         for name in BUILDERS:
