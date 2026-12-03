@@ -1,0 +1,18 @@
+# BakaSU Pro 35335 build integration
+
+- Source: `vring99/BakaSU@1699d9e145d32ad3f6ea3a7339137ea3c4a190c7`.
+- Release: 4.3.0 / 35335. The workflow reads the fixed kernel version from
+  Kbuild. Existing version pins, defaults, matrix rows and package names are
+  unchanged.
+- The private source check verifies the two proc translation units are included
+  by Kbuild and runs the scoped-LSM and proc-policy C fixtures from the pinned tree.
+
+The real GKI build records the vendor source SHA, requested defconfig and patched
+SELinux hook registrations. Before packaging, it checks the effective config
+from the image or the matching build output when available. An image that
+embeds `stock_defconfig` is not a source of effective-config evidence.
+
+On 6.12+ the feature requires a BPF LSM backend. Legacy list kernels may select
+the SELinux fallback if BPF LSM is not built. An enabled Kconfig option or a
+source registration does not prove that Android selected the LSM at boot or
+that the selected hook slot and SUSFS wrappers coexist at runtime.

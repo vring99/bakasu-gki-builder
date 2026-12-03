@@ -112,6 +112,7 @@ jobs:
         run: |
           case "$BAKASU_VERSION" in
             35325) commit=ddc06daf026867e537a3c8d532f1223d5b3cc920 ;;
+            35335) commit=1699d9e145d32ad3f6ea3a7339137ea3c4a190c7 ;;
             35315) commit=2788f3f20daed12160106294f0bb3c98aa7672f2 ;;
             35305) commit=5d3c0d1ac8deaa5117526b07c5dca1b451a03c7c ;;
             35295) commit=36c14ab8cd7b69a707f6dd3aabd5805a837036fd ;;
@@ -1178,6 +1179,11 @@ jobs:
           python3 "$KSU_SOURCE/scripts/susfs_context_buffer.py" --file "$KERNEL_ROOT/common/security/selinux/ss/services.c"
           python3 "$KSU_SOURCE/scripts/susfs_context_buffer.py" --file "$KERNEL_ROOT/common/security/selinux/ss/services.c" --check
 
+      - name: Record BakaSU Pro 35335 builtin source integration
+        if: inputs.ksu_variant == 'BakaSU Pro' && inputs.bakasu_version == '35335'
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/audit-bakasu-35335-builtin.sh" source "$KERNEL_ROOT" "$DEFCONFIG"
+
       - name: Select BakaSU Tracepoint hooks without SUSFS
         id: bakasu_tracepoint_setup
         if: inputs.ksu_variant == 'BakaSU Pro' && !inputs.enable_susfs
@@ -1422,6 +1428,9 @@ jobs:
             SRC_DIR="$KERNEL_ROOT/bazel-bin/common/kernel_aarch64"
           fi
 
+          if [[ "${{ inputs.ksu_variant }}" == 'BakaSU Pro' && "${{ inputs.bakasu_version }}" == '35335' ]]; then
+            bash "$GITHUB_WORKSPACE/scripts/audit-bakasu-35335-builtin.sh" image "$KERNEL_ROOT" "$SRC_DIR/Image" "${{ inputs.kernel_version }}"
+          fi
           cp "$SRC_DIR/Image" ./bootimgs/
           cp "$SRC_DIR/Image" ./
           gzip -n -c -9 ./Image > ./Image.gz

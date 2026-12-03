@@ -73,6 +73,7 @@ on:
           - "35275"
           - "35315"
           - "35325"
+          - "35335"
         default: "35275"
 
       # ==================== 可选配置 ====================
@@ -148,7 +149,7 @@ jobs:
       onlyAk3: ${{ inputs.onlyAk3 || false }}
 
   get-ksu-manager:
-    if: inputs.bakasu_version != '35315' && inputs.bakasu_version != '35325'
+    if: inputs.bakasu_version != '35315' && inputs.bakasu_version != '35325' && inputs.bakasu_version != '35335'
     uses: ./.github/workflows/get-manager.yml
     secrets: inherit
     with:
