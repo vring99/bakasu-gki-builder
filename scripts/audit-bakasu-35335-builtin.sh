@@ -26,6 +26,7 @@ source)
     ;;
 image)
     version=$4
+    pro_version=${5:-35335}
     test -s "$input"
     conf=
     tmp=$(mktemp)
@@ -48,7 +49,7 @@ image)
         echo "BakaSU builtin effective config source: $evidence"
         report_config "$conf"
         grep -qx 'CONFIG_KSU=y' "$conf"
-        if [[ "$version" == 6.12 || "$version" == 6.18 ]]; then
+        if [[ "$pro_version" == 35335 && ( "$version" == 6.12 || "$version" == 6.18 ) ]]; then
             if ! grep -qx 'CONFIG_BPF_LSM=y' "$conf"; then
                 echo "::error::BakaSU 35335 requires the BPF LSM backend on $version"
                 exit 1
