@@ -5,6 +5,7 @@ on:
     branches: [codex/nabu-4.14-20261206]
     paths:
       - .github/workflows/kernel-xiaomi-pad5-nabu.yml
+      - scripts/prepare_nabu_bpf_abi.py
       - scripts/prepare_nabu_pro.py
   workflow_dispatch:
     inputs:
@@ -63,6 +64,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison flex libelf-dev libssl-dev libtinfo5
+      - name: Restore nabu Android 13 BPF command ABI
+        run: |
+          set -euo pipefail
+          test "$(git -C nabu rev-parse HEAD)" = "$KERNEL_REV"
+          python3 builder/scripts/prepare_nabu_bpf_abi.py nabu
+          python3 builder/scripts/prepare_nabu_bpf_abi.py --check nabu
       - name: Integrate built-in BakaSU Pro 35345
         if: env.FLAVOR == 'pro'
         env:
@@ -136,6 +143,7 @@ jobs:
           printf 'Device: Xiaomi Pad 5 (nabu)\nConfig: nabu_user_defconfig\nKernel: %s\nClang: %s\nFlavor: %s\n' \
             "$KERNEL_REV" "$CLANG_REV" "$FLAVOR" > build-info.txt
           printf 'AArch64 binutils: %s\nARM binutils: %s\n' "$GCC64_REV" "$GCC32_REV" >> build-info.txt
+          printf 'BPF ABI: standard BPF_OBJ_GET_INFO_BY_FD=15\n' >> build-info.txt
           if [[ "$FLAVOR" == pro ]]; then
             printf 'BakaSU Pro 35345: %s\nProc restriction: unsupported on this baseline\n' "$BAKASU_REV" >> build-info.txt
           fi
