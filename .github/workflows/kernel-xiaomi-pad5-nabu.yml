@@ -22,7 +22,9 @@ jobs:
     timeout-minutes: 100
     env:
       KERNEL_REV: 71b6effd2dfa8f703dd1ea17acd1323b2fd3cf6c
-      CLANG_REV: 9fb011b183fe7e69b04b873ef6533b4b077e3c5e
+      CLANG_REV: 4d3731f193390a521b189113ee03ce725e043379
+      GCC64_REV: b43fc2d8fca72d84ea8a1b6532621dc1c622e42b
+      GCC32_REV: fd45486a8a6f8fa44896119541818636acb88f06
       BAKASU_REV: 078c767ae8ac73818e982c3806a74a3f12100011
       FLAVOR: ${{ inputs.flavor || 'pro' }}
     steps:
@@ -38,17 +40,29 @@ jobs:
           ref: ${{ env.KERNEL_REV }}
           path: nabu
           persist-credentials: false
-      - name: Check out pinned Proton Clang
-        uses: actions/checkout@v6
-        with:
-          repository: kdrag0n/proton-clang
-          ref: ${{ env.CLANG_REV }}
-          path: toolchain
-          persist-credentials: false
+      - name: Check out pinned Android 11-era cross tools
+        run: |
+          set -euo pipefail
+          origin=https://android.googlesource.com/platform/prebuilts
+          fetch_toolchain() (
+            path=$1 repo=$2 revision=$3
+            git init -q "$path"
+            cd "$path"
+            git remote add origin "$origin/$repo"
+            if [[ $# == 4 ]]; then
+              git sparse-checkout set "$4"
+            fi
+            git -c protocol.version=2 fetch --depth=1 --filter=blob:none origin "$revision"
+            git checkout --detach FETCH_HEAD
+            test "$(git rev-parse HEAD)" = "$revision"
+          )
+          fetch_toolchain toolchain clang/host/linux-x86 "$CLANG_REV" clang-r370808b
+          fetch_toolchain gcc64 gcc/linux-x86/aarch64/aarch64-linux-android-4.9 "$GCC64_REV"
+          fetch_toolchain gcc32 gcc/linux-x86/arm/arm-linux-androideabi-4.9 "$GCC32_REV"
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison flex libelf-dev libssl-dev libtinfo5 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+          sudo apt-get install -y bc bison flex libelf-dev libssl-dev libtinfo5
       - name: Integrate built-in BakaSU Pro 35345
         if: env.FLAVOR == 'pro'
         env:
@@ -64,12 +78,26 @@ jobs:
           set -euo pipefail
           test "$(git -C nabu rev-parse HEAD)" = "$KERNEL_REV"
           test "$(git -C toolchain rev-parse HEAD)" = "$CLANG_REV"
-          export PATH="$GITHUB_WORKSPACE/toolchain/bin:$PATH"
-          clang --version
+          export NABU_CLANG="$GITHUB_WORKSPACE/toolchain/clang-r370808b/bin/clang"
+          export NABU_CC_REPORT="$RUNNER_TEMP/nabu-compiler-probe.log"
+          gcc64="$GITHUB_WORKSPACE/gcc64/bin/aarch64-linux-androidkernel-"
+          gcc32="$GITHUB_WORKSPACE/gcc32/bin/arm-linux-androideabi-"
+          "$NABU_CLANG" --version
+          "${gcc64}ld" --version | sed -n '1p'
+          cat > "$RUNNER_TEMP/nabu-clang" <<'EOF'
+          #!/bin/bash
+          case " $* " in
+            *" -fstack-protector-strong "*" -x c /dev/null "*)
+              printf 'compiler args: %s\n' "$*" >> "$NABU_CC_REPORT"
+              exec "$NABU_CLANG" "$@" 2>> "$NABU_CC_REPORT"
+              ;;
+            *) exec "$NABU_CLANG" "$@" ;;
+          esac
+          EOF
+          chmod +x "$RUNNER_TEMP/nabu-clang"
           cd nabu
-          args=(O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu-
-                CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-
-                CROSS_COMPILE_COMPAT=arm-linux-gnueabi-)
+          args=(O=out ARCH=arm64 CC="$RUNNER_TEMP/nabu-clang" CLANG_TRIPLE=aarch64-linux-gnu-
+                CROSS_COMPILE="$gcc64" CROSS_COMPILE_ARM32="$gcc32" CROSS_COMPILE_COMPAT="$gcc32")
           test "$(make -s "${args[@]}" kernelversion)" = 4.14.180
           make "${args[@]}" nabu_user_defconfig
           if [[ "$FLAVOR" == pro ]]; then
@@ -86,10 +114,13 @@ jobs:
               exit 1
             fi
           fi
-          for flag in ARM64 COMPAT SECURITY_SELINUX BUILD_ARM64_APPENDED_DTB_IMAGE BUILD_ARM64_UNCOMPRESSED_KERNEL; do
+          for flag in ARM64 COMPAT SECURITY_SELINUX CC_STACKPROTECTOR_STRONG BUILD_ARM64_APPENDED_DTB_IMAGE BUILD_ARM64_UNCOMPRESSED_KERNEL; do
             grep -Fx "CONFIG_$flag=y" out/.config
           done
-          make "${args[@]}" -j"$(nproc)" Image-dtb 2>&1 | tee "$RUNNER_TEMP/nabu-build.log"
+          if ! make "${args[@]}" -j"$(nproc)" Image-dtb 2>&1 | tee "$RUNNER_TEMP/nabu-build.log"; then
+            if [[ -s "$NABU_CC_REPORT" ]]; then tail -n 25 "$NABU_CC_REPORT"; fi
+            exit 1
+          fi
           image=out/arch/arm64/boot/Image-dtb
           test -s "$image"
           test -s out/vmlinux
@@ -104,6 +135,7 @@ jobs:
           sha256sum Image-dtb resolved.config > SHA256SUMS
           printf 'Device: Xiaomi Pad 5 (nabu)\nConfig: nabu_user_defconfig\nKernel: %s\nClang: %s\nFlavor: %s\n' \
             "$KERNEL_REV" "$CLANG_REV" "$FLAVOR" > build-info.txt
+          printf 'AArch64 binutils: %s\nARM binutils: %s\n' "$GCC64_REV" "$GCC32_REV" >> build-info.txt
           if [[ "$FLAVOR" == pro ]]; then
             printf 'BakaSU Pro 35345: %s\nProc restriction: unsupported on this baseline\n' "$BAKASU_REV" >> build-info.txt
           fi
@@ -120,6 +152,7 @@ jobs:
           name: nabu-4.14.180-failure
           path: |
             ${{ runner.temp }}/nabu-build.log
+            ${{ runner.temp }}/nabu-compiler-probe.log
             nabu/out/.config
           include-hidden-files: true
           if-no-files-found: ignore
