@@ -1,0 +1,81 @@
+name: Xiaomi Pad 5 nabu 4.14.180
+
+on:
+  push:
+    branches: [codex/nabu-4.14-20261206]
+    paths:
+      - .github/workflows/kernel-xiaomi-pad5-nabu.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stock-baseline:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 100
+    env:
+      KERNEL_REV: 71b6effd2dfa8f703dd1ea17acd1323b2fd3cf6c
+      CLANG_REV: 9fb011b183fe7e69b04b873ef6533b4b077e3c5e
+    steps:
+      - name: Check out Xiaomi nabu kernel
+        uses: actions/checkout@v6
+        with:
+          repository: MiCode/Xiaomi_Kernel_OpenSource
+          ref: ${{ env.KERNEL_REV }}
+          path: nabu
+          persist-credentials: false
+      - name: Check out pinned Proton Clang
+        uses: actions/checkout@v6
+        with:
+          repository: kdrag0n/proton-clang
+          ref: ${{ env.CLANG_REV }}
+          path: toolchain
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libelf-dev libssl-dev libtinfo5 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+      - name: Build stock nabu defconfig and appended DTB
+        run: |
+          set -euo pipefail
+          test "$(git -C nabu rev-parse HEAD)" = "$KERNEL_REV"
+          test "$(git -C toolchain rev-parse HEAD)" = "$CLANG_REV"
+          export PATH="$GITHUB_WORKSPACE/toolchain/bin:$PATH"
+          clang --version
+          cd nabu
+          args=(O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu-
+                CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+                CROSS_COMPILE_COMPAT=arm-linux-gnueabi-)
+          test "$(make -s "${args[@]}" kernelversion)" = 4.14.180
+          make "${args[@]}" nabu_user_defconfig
+          for flag in ARM64 COMPAT SECURITY_SELINUX BUILD_ARM64_APPENDED_DTB_IMAGE BUILD_ARM64_UNCOMPRESSED_KERNEL; do
+            grep -Fx "CONFIG_$flag=y" out/.config
+          done
+          make "${args[@]}" -j"$(nproc)" Image-dtb 2>&1 | tee "$RUNNER_TEMP/nabu-build.log"
+          image=out/arch/arm64/boot/Image-dtb
+          test -s "$image"
+          test -s out/vmlinux
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp "$image" "$GITHUB_WORKSPACE/dist/Image-dtb"
+          cp out/.config "$GITHUB_WORKSPACE/dist/resolved.config"
+          cd "$GITHUB_WORKSPACE/dist"
+          sha256sum Image-dtb resolved.config > SHA256SUMS
+          printf 'Device: Xiaomi Pad 5 (nabu)\nConfig: nabu_user_defconfig\nKernel: %s\nClang: %s\n' \
+            "$KERNEL_REV" "$CLANG_REV" > build-info.txt
+      - name: Upload stock baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: nabu-4.14.180-stock-baseline
+          path: dist/
+          if-no-files-found: error
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nabu-4.14.180-failure
+          path: |
+            ${{ runner.temp }}/nabu-build.log
+            nabu/out/.config
+          include-hidden-files: true
+          if-no-files-found: ignore
