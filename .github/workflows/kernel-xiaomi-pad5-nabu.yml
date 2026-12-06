@@ -7,6 +7,7 @@ on:
       - .github/workflows/kernel-xiaomi-pad5-nabu.yml
       - scripts/prepare_nabu_bpf_abi.py
       - scripts/prepare_nabu_drivers.py
+      - scripts/checkout_nabu_firmware.sh
       - scripts/prepare_nabu_pro.py
   workflow_dispatch:
     inputs:
@@ -31,6 +32,7 @@ jobs:
       MIUI_MODULE_LAYOUT_CRC: '0x92d784f3'
       AUDIO_REV: d41f8e1a6827294af6a61adbe18544518e750166
       WLAN_REV: ec6815450ff18c9578346c0508ed19605154e47b
+      FIRMWARE_REV: b2dec047b49bbc7b818c3b13875f5500c012285e
       FLAVOR: ${{ inputs.flavor || 'pro' }}
     steps:
       - name: Check out nabu build scripts
@@ -61,6 +63,10 @@ jobs:
           persist-credentials: false
       - name: Integrate official drivers without forcing old module ABIs
         run: python3 builder/scripts/prepare_nabu_drivers.py nabu wlan-source
+      - name: Check out exact original touchscreen firmware
+        env:
+          BAKASU_DEPLOY_KEY: ${{ secrets.BAKASU_DEPLOY_KEY }}
+        run: bash builder/scripts/checkout_nabu_firmware.sh "$FIRMWARE_REV" nabu-firmware
       - name: Check out pinned Android 11-era cross tools
         run: |
           set -euo pipefail
@@ -135,6 +141,11 @@ jobs:
             --disable DEBUG_NOTIFIERS --disable DEBUG_PREEMPT --disable SLUB_DEBUG \
             --enable HZ_250 --disable HZ_100 --disable LAST_TOUCH_EVENTS --enable ZRAM_WRITEBACK \
             --enable QCA_CLD_WLAN
+          firmware_list=$(python3 -c 'import json,sys; print(" ".join(e["name"] for e in json.load(open(sys.argv[1]))))' \
+            "$GITHUB_WORKSPACE/nabu-firmware/device-firmware/nabu/extraction-receipt.json")
+          scripts/config --file out/.config --enable FIRMWARE_IN_KERNEL \
+            --set-str EXTRA_FIRMWARE "$firmware_list" \
+            --set-str EXTRA_FIRMWARE_DIR "$GITHUB_WORKSPACE/nabu-firmware/device-firmware/nabu"
           if [[ "$FLAVOR" == pro ]]; then
             scripts/config --file out/.config --enable KSU --enable KSU_MANUAL_HOOK \
               --enable KSU_MANUAL_HOOK_AUTO_SETUID_HOOK --enable KSU_MANUAL_HOOK_AUTO_INITRC_HOOK \
@@ -183,6 +194,7 @@ jobs:
             test -s "out/$object"
           done
           grep -Eq ' [tT] hdd_module_init$' out/System.map
+          grep -Eq ' [rR] _fw_novatek_nt36523_k82_fw01_bin_bin$' out/System.map
           if [[ "$FLAVOR" == pro ]]; then
             grep -Eq ' [tT] ksu_handle_sys_reboot$' out/System.map
             git -C KernelSU diff --exit-code HEAD -- kernel
@@ -190,8 +202,10 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/dist"
           cp "$image" "$GITHUB_WORKSPACE/dist/Image-dtb"
           cp out/.config "$GITHUB_WORKSPACE/dist/resolved.config"
+          cp "$GITHUB_WORKSPACE/nabu-firmware/device-firmware/nabu/extraction-receipt.json" \
+            "$GITHUB_WORKSPACE/dist/original-touch-firmware.json"
           cd "$GITHUB_WORKSPACE/dist"
-          sha256sum Image-dtb resolved.config > SHA256SUMS
+          sha256sum Image-dtb resolved.config original-touch-firmware.json > SHA256SUMS
           printf 'Device: Xiaomi Pad 5 (nabu)\nConfig: nabu_user_defconfig\nKernel: %s\nClang: %s\nFlavor: %s\n' \
             "$KERNEL_REV" "$CLANG_REV" "$FLAVOR" > build-info.txt
           printf 'AArch64 binutils: %s\nARM binutils: %s\n' "$GCC64_REV" "$GCC32_REV" >> build-info.txt
@@ -199,6 +213,7 @@ jobs:
           printf 'MIUI module_layout: %s\n' "$linked_crc" >> build-info.txt
           printf 'Driver mode: built-in official nabu audio/WLAN\nAudio: %s\nWLAN: %s\n' \
             "$AUDIO_REV" "$WLAN_REV" >> build-info.txt
+          printf 'Original touchscreen firmware: %s (8 files)\n' "$FIRMWARE_REV" >> build-info.txt
           if [[ "$FLAVOR" == pro ]]; then
             printf 'BakaSU Pro 35345: %s\nProc restriction: unsupported on this baseline\n' "$BAKASU_REV" >> build-info.txt
           fi
