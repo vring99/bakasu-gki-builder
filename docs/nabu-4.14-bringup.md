@@ -72,3 +72,29 @@ playback, Internet access or long-duration stability. Physical touch feedback
 from the user is still pending. Process isolation remains unsupported, as
 explicitly allowed for this device-specific target. Do not apply this image
 to another device or infer that every stock vendor module is compatible.
+
+## Device-specific AnyKernel3 package
+
+scripts/package_nabu_ak3.py packages the accepted artifact without a new kernel
+build. Supply --artifact, --anykernel and --output. The AnyKernel3 checkout must
+be osm0sis/AnyKernel3 at 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1.
+The package includes upstream LICENSE, unmodified installer/core/tools and the
+nabu overlay from packaging/nabu. The raw ARM64 Image is hash-checked against
+the already installed kernel; the Xiaomi Image-dtb container and appended DTBs
+are deliberately excluded.
+
+The package targets nabu, Android 13, boot header v3 and the active boot slot.
+It preserves the original clean ramdisk, boot parameters and separate vendor
+DTB. A recognized Magisk ramdisk must have a restorable backup; otherwise the
+installation aborts instead of combining two Root implementations. The WLAN
+service script is installed only when absent, or reused if byte-identical;
+different existing content and symlinks are rejected. Decrypted /data access
+is required. The installer verifies its payload checksums and boot readback.
+No vendor_boot, dtbo, vbmeta, other slot or vendor modules are flashed.
+
+AnyKernel3 packaging is not broader hardware/vendor compatibility. This remains
+a nabu 4.14 target without SUSFS or process isolation. Host regression tests
+exercise the overlay's branches with mocked magiskboot; these are not actual
+magiskboot repacking or AK3 installation tests. The tablet went offline before
+the planned device-side file-only repack check. The existing boot installation
+acceptance applies to the kernel payload, not to an AK3 flash that did not occur.
