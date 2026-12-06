@@ -22,9 +22,9 @@ jobs:
     timeout-minutes: 100
     env:
       KERNEL_REV: 71b6effd2dfa8f703dd1ea17acd1323b2fd3cf6c
-      CLANG_REV: 4d3731f193390a521b189113ee03ce725e043379
-      GCC64_REV: b43fc2d8fca72d84ea8a1b6532621dc1c622e42b
-      GCC32_REV: fd45486a8a6f8fa44896119541818636acb88f06
+      CLANG_REV: 252aba16f513a857bc923172f67b0e55e23de35f
+      GCC64_REV: 606f80986096476912e04e5c2913685a8f2c3b65
+      GCC32_REV: b0c6a654327ca8796bed1e61dffcf523d04dceaa
       BAKASU_REV: 078c767ae8ac73818e982c3806a74a3f12100011
       FLAVOR: ${{ inputs.flavor || 'pro' }}
     steps:
