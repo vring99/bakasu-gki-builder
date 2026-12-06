@@ -5,19 +5,32 @@ on:
     branches: [codex/nabu-4.14-20261206]
     paths:
       - .github/workflows/kernel-xiaomi-pad5-nabu.yml
+      - scripts/prepare_nabu_pro.py
   workflow_dispatch:
+    inputs:
+      flavor:
+        type: choice
+        options: [pro, stock]
+        default: pro
 
 permissions:
   contents: read
 
 jobs:
-  stock-baseline:
+  build:
     runs-on: ubuntu-22.04
     timeout-minutes: 100
     env:
       KERNEL_REV: 71b6effd2dfa8f703dd1ea17acd1323b2fd3cf6c
       CLANG_REV: 9fb011b183fe7e69b04b873ef6533b4b077e3c5e
+      BAKASU_REV: 078c767ae8ac73818e982c3806a74a3f12100011
+      FLAVOR: ${{ inputs.flavor || 'pro' }}
     steps:
+      - name: Check out nabu build scripts
+        uses: actions/checkout@v6
+        with:
+          path: builder
+          persist-credentials: false
       - name: Check out Xiaomi nabu kernel
         uses: actions/checkout@v6
         with:
@@ -36,7 +49,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison flex libelf-dev libssl-dev libtinfo5 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
-      - name: Build stock nabu defconfig and appended DTB
+      - name: Integrate built-in BakaSU Pro 35345
+        if: env.FLAVOR == 'pro'
+        env:
+          BAKASU_DEPLOY_KEY: ${{ secrets.BAKASU_DEPLOY_KEY }}
+        run: |
+          cd nabu
+          bash ../builder/scripts/checkout_bakasu.sh "$BAKASU_REV"
+          grep -Fx 'KSU_VERSION := 35345' KernelSU/kernel/Kbuild
+          grep -Fx '4.3.0' KernelSU/kernel/VERSION
+          python3 ../builder/scripts/prepare_nabu_pro.py .
+      - name: Build nabu defconfig and appended DTB
         run: |
           set -euo pipefail
           test "$(git -C nabu rev-parse HEAD)" = "$KERNEL_REV"
@@ -49,6 +72,20 @@ jobs:
                 CROSS_COMPILE_COMPAT=arm-linux-gnueabi-)
           test "$(make -s "${args[@]}" kernelversion)" = 4.14.180
           make "${args[@]}" nabu_user_defconfig
+          if [[ "$FLAVOR" == pro ]]; then
+            scripts/config --file out/.config --enable KSU --enable KSU_MANUAL_HOOK \
+              --enable KSU_MANUAL_HOOK_AUTO_SETUID_HOOK --enable KSU_MANUAL_HOOK_AUTO_INITRC_HOOK \
+              --enable KSU_MANUAL_HOOK_AUTO_INPUT_HOOK --enable KALLSYMS_ALL \
+              --disable KSU_TRACEPOINT_HOOK --disable KSU_SUSFS --disable KSU_TOOLKIT_SUPPORT
+            make "${args[@]}" olddefconfig
+            for flag in KSU KSU_MANUAL_HOOK; do
+              grep -Fx "CONFIG_$flag=y" out/.config
+            done
+            if grep -Eq '^CONFIG_KSU_(TRACEPOINT_HOOK|SUSFS|TOOLKIT_SUPPORT)=y' out/.config; then
+              echo "::error::Unexpected hook or toolkit configuration"
+              exit 1
+            fi
+          fi
           for flag in ARM64 COMPAT SECURITY_SELINUX BUILD_ARM64_APPENDED_DTB_IMAGE BUILD_ARM64_UNCOMPRESSED_KERNEL; do
             grep -Fx "CONFIG_$flag=y" out/.config
           done
@@ -56,17 +93,24 @@ jobs:
           image=out/arch/arm64/boot/Image-dtb
           test -s "$image"
           test -s out/vmlinux
+          if [[ "$FLAVOR" == pro ]]; then
+            grep -Eq ' [tT] ksu_handle_sys_reboot$' out/System.map
+            git -C KernelSU diff --exit-code HEAD -- kernel
+          fi
           mkdir -p "$GITHUB_WORKSPACE/dist"
           cp "$image" "$GITHUB_WORKSPACE/dist/Image-dtb"
           cp out/.config "$GITHUB_WORKSPACE/dist/resolved.config"
           cd "$GITHUB_WORKSPACE/dist"
           sha256sum Image-dtb resolved.config > SHA256SUMS
-          printf 'Device: Xiaomi Pad 5 (nabu)\nConfig: nabu_user_defconfig\nKernel: %s\nClang: %s\n' \
-            "$KERNEL_REV" "$CLANG_REV" > build-info.txt
-      - name: Upload stock baseline
+          printf 'Device: Xiaomi Pad 5 (nabu)\nConfig: nabu_user_defconfig\nKernel: %s\nClang: %s\nFlavor: %s\n' \
+            "$KERNEL_REV" "$CLANG_REV" "$FLAVOR" > build-info.txt
+          if [[ "$FLAVOR" == pro ]]; then
+            printf 'BakaSU Pro 35345: %s\nProc restriction: unsupported on this baseline\n' "$BAKASU_REV" >> build-info.txt
+          fi
+      - name: Upload raw kernel and build evidence
         uses: actions/upload-artifact@v4
         with:
-          name: nabu-4.14.180-stock-baseline
+          name: nabu-4.14.180-${{ env.FLAVOR }}
           path: dist/
           if-no-files-found: error
       - name: Upload failure diagnostics
