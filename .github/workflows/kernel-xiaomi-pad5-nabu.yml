@@ -27,6 +27,7 @@ jobs:
       GCC64_REV: 606f80986096476912e04e5c2913685a8f2c3b65
       GCC32_REV: b0c6a654327ca8796bed1e61dffcf523d04dceaa
       BAKASU_REV: 078c767ae8ac73818e982c3806a74a3f12100011
+      MIUI_MODULE_LAYOUT_CRC: '0x92d784f3'
       FLAVOR: ${{ inputs.flavor || 'pro' }}
     steps:
       - name: Check out nabu build scripts
@@ -80,7 +81,7 @@ jobs:
           grep -Fx 'KSU_VERSION := 35345' KernelSU/kernel/Kbuild
           grep -Fx '4.3.0' KernelSU/kernel/VERSION
           python3 ../builder/scripts/prepare_nabu_pro.py .
-      - name: Build nabu defconfig and appended DTB
+      - name: Build nabu with original MIUI module ABI check
         run: |
           set -euo pipefail
           test "$(git -C nabu rev-parse HEAD)" = "$KERNEL_REV"
@@ -107,12 +108,20 @@ jobs:
                 CROSS_COMPILE="$gcc64" CROSS_COMPILE_ARM32="$gcc32" CROSS_COMPILE_COMPAT="$gcc32")
           test "$(make -s "${args[@]}" kernelversion)" = 4.14.180
           make "${args[@]}" nabu_user_defconfig
+          # Settings that differ on V14.0.7.0.TKXCNXM and exist in this public tree.
+          scripts/config --file out/.config \
+            --disable ANDROID_LOW_MEMORY_KILLER --enable BLK_WBT --enable BLK_WBT_MQ --enable BLK_WBT_SQ \
+            --disable CC_OPTIMIZE_FOR_SIZE --enable CC_OPTIMIZE_FOR_PERFORMANCE \
+            --disable DEBUG_NOTIFIERS --disable DEBUG_PREEMPT --disable SLUB_DEBUG \
+            --enable HZ_250 --disable HZ_100 --enable LAST_TOUCH_EVENTS --enable ZRAM_WRITEBACK
           if [[ "$FLAVOR" == pro ]]; then
             scripts/config --file out/.config --enable KSU --enable KSU_MANUAL_HOOK \
               --enable KSU_MANUAL_HOOK_AUTO_SETUID_HOOK --enable KSU_MANUAL_HOOK_AUTO_INITRC_HOOK \
               --enable KSU_MANUAL_HOOK_AUTO_INPUT_HOOK --enable KALLSYMS_ALL \
               --disable KSU_TRACEPOINT_HOOK --disable KSU_SUSFS --disable KSU_TOOLKIT_SUPPORT
-            make "${args[@]}" olddefconfig
+          fi
+          make "${args[@]}" olddefconfig
+          if [[ "$FLAVOR" == pro ]]; then
             for flag in KSU KSU_MANUAL_HOOK; do
               grep -Fx "CONFIG_$flag=y" out/.config
             done
@@ -121,9 +130,23 @@ jobs:
               exit 1
             fi
           fi
-          for flag in ARM64 COMPAT SECURITY_SELINUX CC_STACKPROTECTOR_STRONG BUILD_ARM64_APPENDED_DTB_IMAGE BUILD_ARM64_UNCOMPRESSED_KERNEL; do
+          for flag in ARM64 COMPAT SECURITY_SELINUX CC_STACKPROTECTOR_STRONG BUILD_ARM64_APPENDED_DTB_IMAGE BUILD_ARM64_UNCOMPRESSED_KERNEL MODULES MODVERSIONS; do
             grep -Fx "CONFIG_$flag=y" out/.config
           done
+          make "${args[@]}" -j"$(nproc)" KBUILD_SYMTYPES=1 kernel/module.o 2>&1 | tee "$RUNNER_TEMP/nabu-module-abi.log"
+          if [[ -s out/kernel/module.o.symversions ]]; then
+            crc=$(awk '$1 == "__crc_module_layout" && $2 == "=" { sub(/;$/, "", $3); print $3 }' \
+              out/kernel/module.o.symversions)
+          else
+            crc=$("${gcc64}nm" out/kernel/module.o | awk '$2 ~ /^[Aa]$/ && $3 == "__crc_module_layout" { print "0x" $1 }')
+          fi
+          [[ "$crc" =~ ^0x[[:xdigit:]]+$ ]]
+          printf -v crc '0x%08x' "$((crc & 0xffffffff))"
+          printf 'module_layout: candidate=%s stock=%s (V14.0.7.0.TKXCNXM)\n' "$crc" "$MIUI_MODULE_LAYOUT_CRC" | tee "$RUNNER_TEMP/nabu-module-layout.txt"
+          if [[ "$crc" != "$MIUI_MODULE_LAYOUT_CRC" ]]; then
+            echo '::error::Original MIUI modules reject this ABI; not producing a boot candidate.'
+            exit 1
+          fi
           if ! make "${args[@]}" -j"$(nproc)" Image-dtb 2>&1 | tee "$RUNNER_TEMP/nabu-build.log"; then
             if [[ -s "$NABU_CC_REPORT" ]]; then tail -n 25 "$NABU_CC_REPORT"; fi
             exit 1
@@ -131,6 +154,10 @@ jobs:
           image=out/arch/arm64/boot/Image-dtb
           test -s "$image"
           test -s out/vmlinux
+          linked_crc=$("${gcc64}nm" out/vmlinux | awk '$2 ~ /^[Aa]$/ && $3 == "__crc_module_layout" { print "0x" $1 }')
+          [[ "$linked_crc" =~ ^0x[[:xdigit:]]+$ ]]
+          printf -v linked_crc '0x%08x' "$((linked_crc & 0xffffffff))"
+          test "$linked_crc" = "$MIUI_MODULE_LAYOUT_CRC"
           if [[ "$FLAVOR" == pro ]]; then
             grep -Eq ' [tT] ksu_handle_sys_reboot$' out/System.map
             git -C KernelSU diff --exit-code HEAD -- kernel
@@ -144,6 +171,7 @@ jobs:
             "$KERNEL_REV" "$CLANG_REV" "$FLAVOR" > build-info.txt
           printf 'AArch64 binutils: %s\nARM binutils: %s\n' "$GCC64_REV" "$GCC32_REV" >> build-info.txt
           printf 'BPF ABI: standard BPF_OBJ_GET_INFO_BY_FD=15\n' >> build-info.txt
+          printf 'MIUI module_layout: %s\n' "$linked_crc" >> build-info.txt
           if [[ "$FLAVOR" == pro ]]; then
             printf 'BakaSU Pro 35345: %s\nProc restriction: unsupported on this baseline\n' "$BAKASU_REV" >> build-info.txt
           fi
@@ -161,6 +189,9 @@ jobs:
           path: |
             ${{ runner.temp }}/nabu-build.log
             ${{ runner.temp }}/nabu-compiler-probe.log
+            ${{ runner.temp }}/nabu-module-abi.log
+            ${{ runner.temp }}/nabu-module-layout.txt
+            nabu/out/kernel/module.symtypes
             nabu/out/.config
           include-hidden-files: true
           if-no-files-found: ignore
