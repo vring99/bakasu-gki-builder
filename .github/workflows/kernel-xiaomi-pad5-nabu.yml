@@ -133,7 +133,7 @@ jobs:
             --disable ANDROID_LOW_MEMORY_KILLER --enable BLK_WBT --enable BLK_WBT_MQ --enable BLK_WBT_SQ \
             --disable CC_OPTIMIZE_FOR_SIZE --enable CC_OPTIMIZE_FOR_PERFORMANCE \
             --disable DEBUG_NOTIFIERS --disable DEBUG_PREEMPT --disable SLUB_DEBUG \
-            --enable HZ_250 --disable HZ_100 --enable LAST_TOUCH_EVENTS --enable ZRAM_WRITEBACK \
+            --enable HZ_250 --disable HZ_100 --disable LAST_TOUCH_EVENTS --enable ZRAM_WRITEBACK \
             --enable QCA_CLD_WLAN
           if [[ "$FLAVOR" == pro ]]; then
             scripts/config --file out/.config --enable KSU --enable KSU_MANUAL_HOOK \
