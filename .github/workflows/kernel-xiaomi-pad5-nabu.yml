@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/kernel-xiaomi-pad5-nabu.yml
       - scripts/prepare_nabu_bpf_abi.py
+      - scripts/prepare_nabu_drivers.py
       - scripts/prepare_nabu_pro.py
   workflow_dispatch:
     inputs:
@@ -28,6 +29,8 @@ jobs:
       GCC32_REV: b0c6a654327ca8796bed1e61dffcf523d04dceaa
       BAKASU_REV: 078c767ae8ac73818e982c3806a74a3f12100011
       MIUI_MODULE_LAYOUT_CRC: '0x92d784f3'
+      AUDIO_REV: d41f8e1a6827294af6a61adbe18544518e750166
+      WLAN_REV: ec6815450ff18c9578346c0508ed19605154e47b
       FLAVOR: ${{ inputs.flavor || 'pro' }}
     steps:
       - name: Check out nabu build scripts
@@ -42,6 +45,22 @@ jobs:
           ref: ${{ env.KERNEL_REV }}
           path: nabu
           persist-credentials: false
+      - name: Check out official nabu audio sources
+        uses: actions/checkout@v6
+        with:
+          repository: MiCode/vendor_qcom_opensource_audio-kernel
+          ref: ${{ env.AUDIO_REV }}
+          path: nabu/techpack/audio
+          persist-credentials: false
+      - name: Check out official nabu WLAN sources
+        uses: actions/checkout@v6
+        with:
+          repository: MiCode/vendor_qcom_opensource_wlan_qcacld-3.0
+          ref: ${{ env.WLAN_REV }}
+          path: wlan-source
+          persist-credentials: false
+      - name: Integrate official drivers without forcing old module ABIs
+        run: python3 builder/scripts/prepare_nabu_drivers.py nabu wlan-source
       - name: Check out pinned Android 11-era cross tools
         run: |
           set -euo pipefail
@@ -81,7 +100,7 @@ jobs:
           grep -Fx 'KSU_VERSION := 35345' KernelSU/kernel/Kbuild
           grep -Fx '4.3.0' KernelSU/kernel/VERSION
           python3 ../builder/scripts/prepare_nabu_pro.py .
-      - name: Build nabu with original MIUI module ABI check
+      - name: Build nabu kernel with built-in hardware drivers
         run: |
           set -euo pipefail
           test "$(git -C nabu rev-parse HEAD)" = "$KERNEL_REV"
@@ -105,7 +124,8 @@ jobs:
           chmod +x "$RUNNER_TEMP/nabu-clang"
           cd nabu
           args=(O=out ARCH=arm64 CC="$RUNNER_TEMP/nabu-clang" CLANG_TRIPLE=aarch64-linux-gnu-
-                CROSS_COMPILE="$gcc64" CROSS_COMPILE_ARM32="$gcc32" CROSS_COMPILE_COMPAT="$gcc32")
+                CROSS_COMPILE="$gcc64" CROSS_COMPILE_ARM32="$gcc32" CROSS_COMPILE_COMPAT="$gcc32"
+                TARGET_PRODUCT=nabu)
           test "$(make -s "${args[@]}" kernelversion)" = 4.14.180
           make "${args[@]}" nabu_user_defconfig
           # Settings that differ on V14.0.7.0.TKXCNXM and exist in this public tree.
@@ -113,7 +133,8 @@ jobs:
             --disable ANDROID_LOW_MEMORY_KILLER --enable BLK_WBT --enable BLK_WBT_MQ --enable BLK_WBT_SQ \
             --disable CC_OPTIMIZE_FOR_SIZE --enable CC_OPTIMIZE_FOR_PERFORMANCE \
             --disable DEBUG_NOTIFIERS --disable DEBUG_PREEMPT --disable SLUB_DEBUG \
-            --enable HZ_250 --disable HZ_100 --enable LAST_TOUCH_EVENTS --enable ZRAM_WRITEBACK
+            --enable HZ_250 --disable HZ_100 --enable LAST_TOUCH_EVENTS --enable ZRAM_WRITEBACK \
+            --enable QCA_CLD_WLAN
           if [[ "$FLAVOR" == pro ]]; then
             scripts/config --file out/.config --enable KSU --enable KSU_MANUAL_HOOK \
               --enable KSU_MANUAL_HOOK_AUTO_SETUID_HOOK --enable KSU_MANUAL_HOOK_AUTO_INITRC_HOOK \
@@ -130,7 +151,7 @@ jobs:
               exit 1
             fi
           fi
-          for flag in ARM64 COMPAT SECURITY_SELINUX CC_STACKPROTECTOR_STRONG BUILD_ARM64_APPENDED_DTB_IMAGE BUILD_ARM64_UNCOMPRESSED_KERNEL MODULES MODVERSIONS; do
+          for flag in ARM64 COMPAT SECURITY_SELINUX CC_STACKPROTECTOR_STRONG BUILD_ARM64_APPENDED_DTB_IMAGE BUILD_ARM64_UNCOMPRESSED_KERNEL MODULES MODVERSIONS QCA_CLD_WLAN; do
             grep -Fx "CONFIG_$flag=y" out/.config
           done
           make "${args[@]}" -j"$(nproc)" KBUILD_SYMTYPES=1 kernel/module.o 2>&1 | tee "$RUNNER_TEMP/nabu-module-abi.log"
@@ -143,10 +164,8 @@ jobs:
           [[ "$crc" =~ ^0x[[:xdigit:]]+$ ]]
           printf -v crc '0x%08x' "$((crc & 0xffffffff))"
           printf 'module_layout: candidate=%s stock=%s (V14.0.7.0.TKXCNXM)\n' "$crc" "$MIUI_MODULE_LAYOUT_CRC" | tee "$RUNNER_TEMP/nabu-module-layout.txt"
-          if [[ "$crc" != "$MIUI_MODULE_LAYOUT_CRC" ]]; then
-            echo '::error::Original MIUI modules reject this ABI; not producing a boot candidate.'
-            exit 1
-          fi
+          # Old vendor modules are never forced. Their audio/WLAN replacements are built in.
+          echo 'Driver mode: official nabu audio/WLAN built-ins; original module CRC checking remains enabled.'
           if ! make "${args[@]}" -j"$(nproc)" Image-dtb 2>&1 | tee "$RUNNER_TEMP/nabu-build.log"; then
             if [[ -s "$NABU_CC_REPORT" ]]; then tail -n 25 "$NABU_CC_REPORT"; fi
             exit 1
@@ -157,7 +176,13 @@ jobs:
           linked_crc=$("${gcc64}nm" out/vmlinux | awk '$2 ~ /^[Aa]$/ && $3 == "__crc_module_layout" { print "0x" $1 }')
           [[ "$linked_crc" =~ ^0x[[:xdigit:]]+$ ]]
           printf -v linked_crc '0x%08x' "$((linked_crc & 0xffffffff))"
-          test "$linked_crc" = "$MIUI_MODULE_LAYOUT_CRC"
+          for object in techpack/audio/ipc/apr_dlkm.o techpack/audio/ipc/wglink_dlkm.o \
+            techpack/audio/dsp/q6_pdr_dlkm.o techpack/audio/dsp/adsp_loader_dlkm.o \
+            techpack/audio/asoc/machine_dlkm.o techpack/audio/asoc/codecs/cs35l41_v2/cs35l41_dlkm.o \
+            drivers/staging/qcacld-3.0/wlan.o; do
+            test -s "out/$object"
+          done
+          grep -Eq ' [tT] hdd_module_init$' out/System.map
           if [[ "$FLAVOR" == pro ]]; then
             grep -Eq ' [tT] ksu_handle_sys_reboot$' out/System.map
             git -C KernelSU diff --exit-code HEAD -- kernel
@@ -172,6 +197,8 @@ jobs:
           printf 'AArch64 binutils: %s\nARM binutils: %s\n' "$GCC64_REV" "$GCC32_REV" >> build-info.txt
           printf 'BPF ABI: standard BPF_OBJ_GET_INFO_BY_FD=15\n' >> build-info.txt
           printf 'MIUI module_layout: %s\n' "$linked_crc" >> build-info.txt
+          printf 'Driver mode: built-in official nabu audio/WLAN\nAudio: %s\nWLAN: %s\n' \
+            "$AUDIO_REV" "$WLAN_REV" >> build-info.txt
           if [[ "$FLAVOR" == pro ]]; then
             printf 'BakaSU Pro 35345: %s\nProc restriction: unsupported on this baseline\n' "$BAKASU_REV" >> build-info.txt
           fi
