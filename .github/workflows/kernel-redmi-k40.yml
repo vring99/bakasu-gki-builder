@@ -1,0 +1,123 @@
+name: Redmi K40 alioth 4.19.325 / BakaSU Pro 35345
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/k40-35345-20261207]
+    paths:
+      - .github/workflows/kernel-redmi-k40.yml
+      - scripts/prepare_k40_susfs.py
+      - scripts/build_k40.sh
+      - scripts/k40.py
+      - config/redmi-k40-miui.config
+      - packaging/k40/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: redmi-k40-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-k40:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    env:
+      KERNEL_COMMIT: 3ebb63388f1c84d894a719411b51c131b64c729b
+      BAKASU_COMMIT: ccca6f1e2a58cd1a92f520b1ffcad8de4b21ff21
+      BAKASU_BRANCH: codex/nabu-susfs-35345-20261207
+      BAKASU_VERSION: '35345'
+      SUSFS_REFERENCE: 64fdd124a5c28c2e0d0ff31ffaf870b2074811c4
+      KERNEL_ROOT: ${{ github.workspace }}/kernel-k40
+      TOOLCHAIN_ROOT: ${{ github.workspace }}/proton-clang
+      ANYKERNEL_ROOT: ${{ github.workspace }}/ak3-k40
+      DIST_ROOT: ${{ github.workspace }}/dist-k40
+      KBUILD_BUILD_USER: vring
+      KBUILD_BUILD_HOST: github-actions
+    steps:
+      - name: Check out device build scripts
+        uses: actions/checkout@v6
+        with:
+          path: builder
+          persist-credentials: false
+      - name: Check out pinned K40 4.19.325 maintenance source
+        uses: actions/checkout@v6
+        with:
+          repository: liyafe1997/kernel_xiaomi_sm8250_mod
+          ref: ${{ env.KERNEL_COMMIT }}
+          path: kernel-k40
+          persist-credentials: false
+      - name: Check out pinned non-GKI SUSFS 2.4 reference
+        uses: actions/checkout@v6
+        with:
+          repository: JackA1ltman/NonGKI_Kernel_Build_2nd
+          ref: ${{ env.SUSFS_REFERENCE }}
+          path: susfs-reference
+          persist-credentials: false
+      - name: Check out source-matched Proton Clang 20210522
+        uses: actions/checkout@v6
+        with:
+          repository: kdrag0n/proton-clang
+          ref: 9fb011b183fe7e69b04b873ef6533b4b077e3c5e
+          path: proton-clang
+          persist-credentials: false
+      - name: Check out unmodified upstream AnyKernel3
+        uses: actions/checkout@v6
+        with:
+          repository: osm0sis/AnyKernel3
+          ref: 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
+          path: ak3-k40
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev \
+            libtinfo5 device-tree-compiler python3 python3-yaml zip unzip
+      - name: Verify K40 host regressions on the real source
+        env:
+          K40_TEST_SOURCE: ${{ env.KERNEL_ROOT }}
+        run: python3 -m unittest discover -s builder/scripts/tests -p 'test_k40*.py' -v
+      - name: Fetch fixed legacy SUSFS changes for exact migration
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/k40-legacy"
+          base=https://github.com/liyafe1997/kernel_xiaomi_sm8250_mod/commit
+          curl -fLSs --retry 3 "$base/8509386c37e1ef55e82b7fc34b55a1e54e31fd6b.patch" -o "$RUNNER_TEMP/k40-legacy/susfs157-update.patch"
+          curl -fLSs --retry 3 "$base/a86cffd730359aef8167531feb8a1b8351664696.patch" -o "$RUNNER_TEMP/k40-legacy/susfs-mount-id.patch"
+          curl -fLSs --retry 3 "$base/78717342f1dd6ce19cc6f0c800141f58ce804684.patch" -o "$RUNNER_TEMP/k40-legacy/susfs-original.patch"
+      - name: Integrate native Pro 35345 and migrate SUSFS
+        env:
+          BAKASU_DEPLOY_KEY: ${{ secrets.BAKASU_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          cd "$KERNEL_ROOT"
+          bash ../builder/scripts/checkout_bakasu.sh "$BAKASU_COMMIT" "$BAKASU_BRANCH"
+          python3 ../builder/scripts/prepare_k40_susfs.py . ../susfs-reference --legacy-patches "$RUNNER_TEMP/k40-legacy"
+          python3 ../builder/scripts/prepare_k40_susfs.py --check .
+          python3 -m unittest discover -s KernelSU/scripts/tests -p test_susfs_policy_records.py -v
+          python3 ../builder/scripts/check_bakasu_susfs_type_keys.py --native KernelSU/scripts/susfs_type_keys.py --file fs/susfs.c
+          python3 ../builder/scripts/check_bakasu_susfs_type_keys.py --native KernelSU/scripts/susfs_type_keys.py --file fs/susfs.c --check
+          python3 KernelSU/scripts/susfs_context_buffer.py --file security/selinux/ss/services.c
+          python3 KernelSU/scripts/susfs_context_buffer.py --file security/selinux/ss/services.c --check
+      - name: Compile K40 official-ROM driver configuration and package AK3
+        run: |
+          set -euo pipefail
+          bash builder/scripts/build_k40.sh 2>&1 | tee "$RUNNER_TEMP/k40-build.log"
+      - name: Upload K40 package and source evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: 35345-RedmiK40-HyperOS-4.19.325-bakasupro-SUSFS
+          path: dist-k40/
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k40-35345-failure
+          path: |
+            ${{ runner.temp }}/k40-build.log
+            kernel-k40/out/.config
+          include-hidden-files: true
+          if-no-files-found: ignore
