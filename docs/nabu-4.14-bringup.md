@@ -98,3 +98,32 @@ exercise the overlay's branches with mocked magiskboot; these are not actual
 magiskboot repacking or AK3 installation tests. The tablet went offline before
 the planned device-side file-only repack check. The existing boot installation
 acceptance applies to the kernel payload, not to an AK3 flash that did not occur.
+
+## Seccomp diagnosis and SUSFS candidate
+
+A later authorized R-debug session rechecked the same persistent boot. The
+running kernel exposed CONFIG_SECCOMP=y and CONFIG_SECCOMP_FILTER=y. SystemUI,
+Settings and system_server reported Seccomp 2; the Pro manager and the Root-
+allowed R-debug app reported 0. The pinned Pro setuid_hook.c intentionally calls
+disable_seccomp() for allowed apps below kernel 5.10. HomeRuntimeRepository.kt
+queries PR_GET_SECCOMP for the manager process, not global kernel capability.
+No Seccomp capability repair or forced filter was needed. The remote round was
+ended after five diagnostic commands without flashing or rebooting.
+
+The user then requested SUSFS support. The pro-susfs flavor uses the 4.14
+SUSFS v2.4.0 patch from JackA1ltman/NonGKI_Kernel_Build_2nd, fixed at
+64fdd124a5c28c2e0d0ff31ffaf870b2074811c4. The normalized reference patch SHA-256
+is e7cfab42e063ab5409345389206091d85e07fb1d0fc720c4d495026e4c5aa659.
+prepare_nabu_susfs.py checks source identity, adapts the nabu inotify backport,
+and integrates the existing native Pro ABI rather than applying the reference
+project's generic Root-hook script. In particular, Pro read takes three args,
+and SUSFS faccessat/stat take struct filename pointers, not user-string pointers.
+All seven hook call sites and retained core stat/uname changes are checked.
+The Pro source pin, hardware sources, original firmware and BPF ABI fix stay
+unchanged. Native type-key checks run; native context-converter repair reports
+not_applicable when this old SELinux tree has no SUSFS converter. That is not
+reported as a converter repair being applied.
+
+This source/preparation validation does not establish a successful kernel
+compile, SUSFS runtime behavior or boot acceptance. Keep the working manual
+kernel and rollback image until the new candidate passes those separate gates.

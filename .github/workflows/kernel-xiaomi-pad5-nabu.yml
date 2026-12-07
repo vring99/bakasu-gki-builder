@@ -9,12 +9,13 @@ on:
       - scripts/prepare_nabu_drivers.py
       - scripts/checkout_nabu_firmware.sh
       - scripts/prepare_nabu_pro.py
+      - scripts/prepare_nabu_susfs.py
   workflow_dispatch:
     inputs:
       flavor:
         type: choice
-        options: [pro, stock]
-        default: pro
+        options: [pro-susfs, pro, stock]
+        default: pro-susfs
 
 permissions:
   contents: read
@@ -33,7 +34,8 @@ jobs:
       AUDIO_REV: d41f8e1a6827294af6a61adbe18544518e750166
       WLAN_REV: ec6815450ff18c9578346c0508ed19605154e47b
       FIRMWARE_REV: b2dec047b49bbc7b818c3b13875f5500c012285e
-      FLAVOR: ${{ inputs.flavor || 'pro' }}
+      SUSFS_REFERENCE_REV: 64fdd124a5c28c2e0d0ff31ffaf870b2074811c4
+      FLAVOR: ${{ inputs.flavor || 'pro-susfs' }}
     steps:
       - name: Check out nabu build scripts
         uses: actions/checkout@v6
@@ -67,6 +69,16 @@ jobs:
         env:
           BAKASU_DEPLOY_KEY: ${{ secrets.BAKASU_DEPLOY_KEY }}
         run: bash builder/scripts/checkout_nabu_firmware.sh "$FIRMWARE_REV" nabu-firmware
+      - name: Check out pinned non-GKI SUSFS reference
+        if: env.FLAVOR == 'pro-susfs'
+        uses: actions/checkout@v6
+        with:
+          repository: JackA1ltman/NonGKI_Kernel_Build_2nd
+          ref: ${{ env.SUSFS_REFERENCE_REV }}
+          path: susfs-reference
+          persist-credentials: false
+      - name: Run nabu preparation and packaging regressions
+        run: python3 -m unittest discover -s builder/scripts/tests -p 'test_nabu*.py' -v
       - name: Check out pinned Android 11-era cross tools
         run: |
           set -euo pipefail
@@ -97,7 +109,7 @@ jobs:
           python3 builder/scripts/prepare_nabu_bpf_abi.py nabu
           python3 builder/scripts/prepare_nabu_bpf_abi.py --check nabu
       - name: Integrate built-in BakaSU Pro 35345
-        if: env.FLAVOR == 'pro'
+        if: env.FLAVOR != 'stock'
         env:
           BAKASU_DEPLOY_KEY: ${{ secrets.BAKASU_DEPLOY_KEY }}
         run: |
@@ -105,7 +117,18 @@ jobs:
           bash ../builder/scripts/checkout_bakasu.sh "$BAKASU_REV"
           grep -Fx 'KSU_VERSION := 35345' KernelSU/kernel/Kbuild
           grep -Fx '4.3.0' KernelSU/kernel/VERSION
-          python3 ../builder/scripts/prepare_nabu_pro.py .
+          if [[ "$FLAVOR" == pro-susfs ]]; then
+            python3 ../builder/scripts/prepare_nabu_susfs.py . ../susfs-reference
+            python3 ../builder/scripts/prepare_nabu_susfs.py --check .
+            python3 ../builder/scripts/check_bakasu_susfs_type_keys.py \
+              --native KernelSU/scripts/susfs_type_keys.py --file fs/susfs.c
+            python3 ../builder/scripts/check_bakasu_susfs_type_keys.py \
+              --native KernelSU/scripts/susfs_type_keys.py --file fs/susfs.c --check
+            python3 KernelSU/scripts/susfs_context_buffer.py --file security/selinux/ss/services.c
+            python3 KernelSU/scripts/susfs_context_buffer.py --file security/selinux/ss/services.c --check
+          else
+            python3 ../builder/scripts/prepare_nabu_pro.py .
+          fi
       - name: Build nabu kernel with built-in hardware drivers
         run: |
           set -euo pipefail
@@ -146,23 +169,43 @@ jobs:
           scripts/config --file out/.config --enable FIRMWARE_IN_KERNEL \
             --set-str EXTRA_FIRMWARE "$firmware_list" \
             --set-str EXTRA_FIRMWARE_DIR "$GITHUB_WORKSPACE/nabu-firmware/device-firmware/nabu"
-          if [[ "$FLAVOR" == pro ]]; then
-            scripts/config --file out/.config --enable KSU --enable KSU_MANUAL_HOOK \
-              --enable KSU_MANUAL_HOOK_AUTO_SETUID_HOOK --enable KSU_MANUAL_HOOK_AUTO_INITRC_HOOK \
-              --enable KSU_MANUAL_HOOK_AUTO_INPUT_HOOK --enable KALLSYMS_ALL \
-              --disable KSU_TRACEPOINT_HOOK --disable KSU_SUSFS --disable KSU_TOOLKIT_SUPPORT
+          if [[ "$FLAVOR" != stock ]]; then
+            scripts/config --file out/.config --enable KSU --enable KALLSYMS_ALL \
+              --disable KSU_TRACEPOINT_HOOK --disable KSU_TOOLKIT_SUPPORT
+            if [[ "$FLAVOR" == pro-susfs ]]; then
+              scripts/config --file out/.config --disable KSU_MANUAL_HOOK --enable KSU_SUSFS
+              for feature in SUS_PATH SUS_MOUNT SUS_KSTAT SPOOF_UNAME ENABLE_LOG \
+                  HIDE_KSU_SUSFS_SYMBOLS SPOOF_CMDLINE_OR_BOOTCONFIG OPEN_REDIRECT SUS_MAP; do
+                scripts/config --file out/.config --enable "KSU_SUSFS_$feature"
+              done
+            else
+              scripts/config --file out/.config --enable KSU_MANUAL_HOOK --disable KSU_SUSFS \
+                --enable KSU_MANUAL_HOOK_AUTO_SETUID_HOOK --enable KSU_MANUAL_HOOK_AUTO_INITRC_HOOK \
+                --enable KSU_MANUAL_HOOK_AUTO_INPUT_HOOK
+            fi
           fi
           make "${args[@]}" olddefconfig
-          if [[ "$FLAVOR" == pro ]]; then
-            for flag in KSU KSU_MANUAL_HOOK; do
+          if [[ "$FLAVOR" != stock ]]; then
+            hook=KSU_MANUAL_HOOK
+            [[ "$FLAVOR" != pro-susfs ]] || hook=KSU_SUSFS
+            for flag in KSU "$hook"; do
               grep -Fx "CONFIG_$flag=y" out/.config
             done
-            if grep -Eq '^CONFIG_KSU_(TRACEPOINT_HOOK|SUSFS|TOOLKIT_SUPPORT)=y' out/.config; then
+            if grep -Eq '^CONFIG_KSU_(TRACEPOINT_HOOK|TOOLKIT_SUPPORT)=y' out/.config; then
               echo "::error::Unexpected hook or toolkit configuration"
               exit 1
             fi
+            if [[ "$FLAVOR" == pro-susfs ]]; then
+              ! grep -Fx 'CONFIG_KSU_MANUAL_HOOK=y' out/.config
+              for feature in SUS_PATH SUS_MOUNT SUS_KSTAT SPOOF_UNAME ENABLE_LOG \
+                  HIDE_KSU_SUSFS_SYMBOLS SPOOF_CMDLINE_OR_BOOTCONFIG OPEN_REDIRECT SUS_MAP; do
+                grep -Fx "CONFIG_KSU_SUSFS_$feature=y" out/.config
+              done
+            else
+              ! grep -Fx 'CONFIG_KSU_SUSFS=y' out/.config
+            fi
           fi
-          for flag in ARM64 COMPAT SECURITY_SELINUX CC_STACKPROTECTOR_STRONG BUILD_ARM64_APPENDED_DTB_IMAGE BUILD_ARM64_UNCOMPRESSED_KERNEL MODULES MODVERSIONS QCA_CLD_WLAN; do
+          for flag in ARM64 COMPAT SECCOMP SECCOMP_FILTER SECURITY_SELINUX CC_STACKPROTECTOR_STRONG BUILD_ARM64_APPENDED_DTB_IMAGE BUILD_ARM64_UNCOMPRESSED_KERNEL MODULES MODVERSIONS QCA_CLD_WLAN; do
             grep -Fx "CONFIG_$flag=y" out/.config
           done
           make "${args[@]}" -j"$(nproc)" KBUILD_SYMTYPES=1 kernel/module.o 2>&1 | tee "$RUNNER_TEMP/nabu-module-abi.log"
@@ -195,7 +238,7 @@ jobs:
           done
           grep -Eq ' [tT] hdd_module_init$' out/System.map
           grep -Eq ' [rR] _fw_novatek_nt36523_k82_fw01_bin_bin$' out/System.map
-          if [[ "$FLAVOR" == pro ]]; then
+          if [[ "$FLAVOR" != stock ]]; then
             grep -Eq ' [tT] ksu_handle_sys_reboot$' out/System.map
             git -C KernelSU diff --exit-code HEAD -- kernel
           fi
@@ -214,8 +257,12 @@ jobs:
           printf 'Driver mode: built-in official nabu audio/WLAN\nAudio: %s\nWLAN: %s\n' \
             "$AUDIO_REV" "$WLAN_REV" >> build-info.txt
           printf 'Original touchscreen firmware: %s (8 files)\n' "$FIRMWARE_REV" >> build-info.txt
-          if [[ "$FLAVOR" == pro ]]; then
+          if [[ "$FLAVOR" != stock ]]; then
             printf 'BakaSU Pro 35345: %s\nProc restriction: unsupported on this baseline\n' "$BAKASU_REV" >> build-info.txt
+          fi
+          if [[ "$FLAVOR" == pro-susfs ]]; then
+            printf 'SUSFS: v2.4.0\nNon-GKI SUSFS reference: %s\nHook ABI: native Pro 35345\n' \
+              "$SUSFS_REFERENCE_REV" >> build-info.txt
           fi
       - name: Upload raw kernel and build evidence
         uses: actions/upload-artifact@v4
