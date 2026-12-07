@@ -2,13 +2,13 @@
 
 properties() { '
 kernel.string=BakaSU Pro 35345 - Xiaomi Pad 5 nabu 4.14.180
-do.devicecheck=1
+do.devicecheck=0
 do.modules=0
 do.systemless=0
 do.cleanup=1
 do.cleanuponabort=0
 device.name1=nabu
-supported.versions=13
+supported.versions=
 supported.patchlevels=
 supported.vendorpatchlevels=
 '; }
@@ -27,8 +27,6 @@ CUSTOMDD='bs=1048576';
 
 case "$SLOT" in _a|_b) ;; *) abort "Invalid active slot";; esac;
 case "$BLOCK" in */boot_a|*/boot_b) ;; *) abort "Not a boot partition";; esac;
-[ "$(getprop ro.boot.vbmeta.device_state)" = unlocked ] ||
-  [ "$(getprop ro.boot.flash.locked)" = 0 ] || abort "Unlocked bootloader required";
 sha256sum -c payload.sha256 || abort "Package checksum failed";
 [ -d /data/system ] && [ -d /data/adb ] && [ ! -L /data/adb ] ||
   abort "Decrypted writable /data is required for the WLAN startup helper";

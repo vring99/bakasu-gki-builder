@@ -115,6 +115,7 @@ def make_package(archive, template, output, candidate=None):
         "ramdisk": "preserve clean ramdisk; restore recognized Magisk backup",
         "wlan_helper": "/data/adb/service.d/nabu-35345-builtin-wlan.sh",
         "process_isolation": "unsupported", "susfs": "v2.4.0" if candidate else False,
+        "installer_property_gates": {"device": False, "android_version": False, "bootloader": False},
         "kernel_device_tested": candidate is None,
         "ak3_flash_tested": False,
     }, indent=2) + "\n").encode()

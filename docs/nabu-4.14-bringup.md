@@ -222,3 +222,26 @@ Both remote names were fully read back before removing the old name, and the
 existing .openlist marker was unchanged. oss-pad5-branded-publication.json
 records this rename; earlier installation/publication filenames remain
 historical evidence, not alternate current downloads.
+
+## Installer property-check revision, 2026-12-07
+
+The user reported an installation abort at Unlocked bootloader required and
+explicitly requested no device-name, Android-version or Bootloader-property
+gating. The overlay now sets do.devicecheck=0, leaves supported.versions empty,
+and does not query ro.boot.vbmeta.device_state or ro.boot.flash.locked. The
+upstream AK3 installer/core remain unchanged. Active-slot/boot-partition checks,
+payload SHA-256 checks, header/ramdisk handling and complete write readback stay
+in place. Entry tests reproduced the old property abort before the change;
+all 19 focused packaging/installer tests passed after it.
+
+The same cloud-built kernel was repackaged, not recompiled. Only anykernel.sh,
+package-info.json and payload.sha256 changed; all 15 other archive members,
+including the ARM64 Image, are byte-identical to the accepted earlier AK3.
+The current 22467718-byte package SHA-256 is
+bb13a9d32acd02548787b1757d0a7a567d97e429fbe17b71323d02bcc9954206.
+It replaced the exact same branded filename in the PAD5 OSS directory after
+verification of the old object. Full-object readback matched the new hash and
+the sibling .openlist marker was unchanged. New receipts are in the release's
+installer-update-20261207/ directory. The earlier runtime receipt belongs to
+the previous installer revision and the identical kernel payload; this revised
+installer has not been flashed on a device or followed by another reboot.

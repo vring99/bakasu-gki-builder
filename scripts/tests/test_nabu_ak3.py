@@ -64,6 +64,7 @@ class NabuAk3PackageTests(unittest.TestCase):
                 with zipfile.ZipFile(target) as archive:
                     self.assertIsNone(archive.testzip())
                     self.assertEqual(archive.read("Image"), image)
+                    self.assertIn(b'"installer_property_gates"', archive.read("package-info.json"))
                     self.assertFalse({"Image-dtb", "dtb", "dtbo", "boot.img", "ramdisk.cpio"} & set(archive.namelist()))
                     for line in archive.read("payload.sha256").decode().splitlines():
                         expected, name = line.split("  ", 1)
@@ -75,9 +76,11 @@ class NabuAk3PackageTests(unittest.TestCase):
 
     def test_installer_scope(self):
         source = (ROOT / "packaging/nabu/anykernel.sh").read_text()
-        for setting in ("device.name1=nabu", "supported.versions=13", "SLOT_SELECT=active;",
+        for setting in ("do.devicecheck=0", "supported.versions=\n", "SLOT_SELECT=active;",
                         "NO_MAGISK_CHECK=1;", "NO_VBMETA_PARTITION_PATCH=1;", "PATCH_VBMETA_FLAG=0;"):
             self.assertIn(setting, source)
+        for property_name in ("ro.boot.vbmeta.device_state", "ro.boot.flash.locked"):
+            self.assertNotIn(property_name, source)
         self.assertNotIn("flash_generic", source)
         self.assertLess(source.index("nabu_prepare_ramdisk;"), source.index("flash_boot;"))
         self.assertLess(source.index("nabu_install_wlan /data/adb/service.d;"), source.index("flash_boot;"))
@@ -86,6 +89,55 @@ class NabuAk3PackageTests(unittest.TestCase):
 
 @unittest.skipUnless(BASH, "Bash is required for installer branch tests")
 class NabuAk3InstallerTests(unittest.TestCase):
+    def invoke_entry(self, *, devicecheck=True, checksum_ok=True):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "tools").mkdir()
+            (root / "patch").mkdir()
+            shutil.copyfile(ROOT / "packaging/nabu/anykernel.sh", root / "anykernel.sh")
+            shutil.copyfile(ROOT / "packaging/nabu/nabu-functions.sh", root / "patch/nabu-functions.sh")
+            core = '''
+SLOT=_a
+BLOCK=/dev/block/by-name/boot_a
+abort() { echo "ABORT: $*" >&2; exit 19; }
+ui_print() { :; }
+getprop() {
+  case "$1" in
+    ro.boot.vbmeta.device_state) echo locked;;
+    ro.boot.flash.locked) echo 1;;
+    *) echo unknown;;
+  esac
+}
+'''
+            if devicecheck:
+                core += '''
+if grep -qx 'do.devicecheck=1' anykernel.sh; then
+  abort "Mocked property has no matching device name"
+fi
+'''
+            core += '''
+sha256sum() {
+  echo PACKAGE_CHECKSUM_STAGE
+'''
+            core += "  exit 0\n}\n" if checksum_ok else "  return 1\n}\n"
+            (root / "tools/ak3-core.sh").write_text(core, encoding="utf8", newline="\n")
+            return subprocess.run([BASH, "anykernel.sh"], cwd=root, capture_output=True, text=True)
+
+    def test_entry_does_not_gate_on_device_name(self):
+        result = self.invoke_entry()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PACKAGE_CHECKSUM_STAGE", result.stdout)
+
+    def test_entry_does_not_gate_on_bootloader_properties(self):
+        result = self.invoke_entry(devicecheck=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PACKAGE_CHECKSUM_STAGE", result.stdout)
+
+    def test_entry_still_rejects_checksum_failure(self):
+        result = self.invoke_entry(checksum_ok=False)
+        self.assertEqual(result.returncode, 19)
+        self.assertIn("Package checksum failed", result.stderr)
+
     def invoke(self, scenario, *, header=3, ramdisk=b"clean", appended_dtb=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
