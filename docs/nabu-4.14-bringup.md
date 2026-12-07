@@ -212,3 +212,13 @@ its SHA-256 matched the AK3 hash above. The existing .openlist marker was
 unchanged; no remote objects or local packages were deleted. The external
 oss-pad5-publication.json receipt records the exact Unicode object key and
 before/after inventory. OSS publication does not broaden device acceptance.
+
+The user then requested the BakaSU Pro name in the filename. The current local
+and OSS distribution name is
+35345-nabu-4.14.180-bakasupro-SUSFS-AnyKernel3.zip in the same PAD5 directory.
+Only the name changed: the archive was not repacked and the full-object SHA-256
+remains 50d7de83d64b6023519465c21200390cb509c0b5f1c2f6f3c2ca263d157d3d65.
+Both remote names were fully read back before removing the old name, and the
+existing .openlist marker was unchanged. oss-pad5-branded-publication.json
+records this rename; earlier installation/publication filenames remain
+historical evidence, not alternate current downloads.
