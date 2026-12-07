@@ -14,6 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 PANEL = "arch/arm64/boot/dts/vendor/qcom/dsi-panel-k11a-38-08-0a-dsc-cmd.dtsi"
 AK3_REV = "41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1"
 PRO_REV = "ccca6f1e2a58cd1a92f520b1ffcad8de4b21ff21"
+KERNEL_RELEASE = "4.19.325-perf-g3ebb63388f1c"
+
+
+def check_release(release):
+    if release.strip() != KERNEL_RELEASE:
+        raise ValueError(f"Unexpected K40 kernel release: {release.strip()!r}")
 
 
 def config_values(source):
@@ -52,6 +58,9 @@ def package(kernel, template, dist):
     image = (kernel / "out/arch/arm64/boot/Image").read_bytes()
     if len(image) < 64 or image[0x38:0x3c] != b"ARM\x64":
         raise ValueError("Missing raw ARM64 kernel Image")
+    check_release((kernel / "out/include/config/kernel.release").read_text())
+    if b"Linux version " + KERNEL_RELEASE.encode() + b" " not in image:
+        raise ValueError("K40 binary kernel release does not match the build metadata")
     check_config((kernel / "out/.config").read_text())
     revision = subprocess.check_output(["git", "-C", str(template), "rev-parse", "HEAD"], text=True).strip()
     if revision != AK3_REV:
@@ -67,7 +76,8 @@ def package(kernel, template, dist):
     files["Image"] = image
     files["package-info.json"] = (json.dumps({
         "device_source_target": "alioth", "version": 35345, "version_name": "4.3.0",
-        "kernel": "4.19.325", "pro_commit": PRO_REV, "susfs": "v2.4.0",
+        "kernel": "4.19.325", "kernel_release": KERNEL_RELEASE,
+        "pro_commit": PRO_REV, "susfs": "v2.4.0",
         "kernel_sha256": hashlib.sha256(image).hexdigest(), "anykernel_commit": AK3_REV,
         "rom_target": "official MIUI / HyperOS vendor-driver configuration",
         "partition_scope": "active boot only; no DTB/DTBO/vendor_boot/vbmeta replacement payload",

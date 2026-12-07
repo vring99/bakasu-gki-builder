@@ -5,6 +5,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,6 +26,14 @@ SOURCE = os.environ.get("K40_TEST_SOURCE")
 
 
 class K40ContractTests(unittest.TestCase):
+    def test_release_string_uses_the_official_style_and_real_source_identity(self):
+        self.assertEqual(k40.KERNEL_RELEASE, "4.19.325-perf-g" + adapter.KERNEL_REV[:12])
+        for release in ("4.19.325-perf+", "4.19.325-bakasupro",
+                        "4.19.325-perf-g123456789abc", k40.KERNEL_RELEASE + "-dirty"):
+            with self.subTest(release=release), self.assertRaises(ValueError):
+                k40.check_release(release)
+        k40.check_release(k40.KERNEL_RELEASE + "\n")
+
     def test_workflow_is_one_device_and_pins_current_pro(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/kernel-redmi-k40.yml").read_text())
         self.assertEqual(list(workflow["jobs"]), ["build-k40"])
@@ -118,6 +128,31 @@ class K40RealSourceTests(unittest.TestCase):
         self.assertLess(result.index("extern int ksu_handle_setresuid"), result.index("long __sys_setresuid("))
         self.assertLess(result.index("long __sys_setresuid("), result.index("ksu_handle_setresuid(ruid, euid, suid);"))
 
+    def test_real_setlocalversion_uses_the_build_arguments_without_a_plus(self):
+        bash = os.environ.get("K40_TEST_BASH") or shutil.which("bash")
+        if not bash:
+            self.skipTest("bash is required for the pinned setlocalversion regression")
+        build = (ROOT / "scripts/build_k40.sh").read_text()
+        arguments = re.search(r"args=\((.*?)\)\n", build, re.S).group(1).split()
+        assignment = 'LOCALVERSION="-g${KERNEL_COMMIT:0:12}"'
+        self.assertIn(assignment, arguments)
+        config = k40.config_values((ROOT / "config/redmi-k40-miui.config").read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "include/config").mkdir(parents=True)
+            (root / "include/config/auto.conf").write_text(
+                "CONFIG_LOCALVERSION=" + config["CONFIG_LOCALVERSION"] + "\n"
+                "CONFIG_LOCALVERSION_AUTO=n\n")
+            script = root / "setlocalversion"
+            script.write_text(self.source("scripts/setlocalversion"))
+            environment = dict(os.environ)
+            environment.pop("LOCALVERSION", None)
+            environment["LOCALVERSION"] = "-g" + adapter.KERNEL_REV[:12]
+            suffix = subprocess.check_output(
+                [bash, script.as_posix(), Path(SOURCE).as_posix()],
+                cwd=root, env=environment, text=True).strip()
+            self.assertEqual("4.19.325" + suffix, k40.KERNEL_RELEASE)
+
     def test_package_has_verified_raw_image_and_no_replacement_device_trees(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -125,8 +160,12 @@ class K40RealSourceTests(unittest.TestCase):
             boot.mkdir(parents=True)
             image = bytearray(128)
             image[0x38:0x3c] = b"ARM\x64"
+            image.extend(b"\0Linux version " + k40.KERNEL_RELEASE.encode() + b" (test@host)\0")
             (boot / "Image").write_bytes(image)
             (root / "kernel/out/.config").write_text((ROOT / "config/redmi-k40-miui.config").read_text())
+            (root / "kernel/out/include/config").mkdir(parents=True)
+            release = root / "kernel/out/include/config/kernel.release"
+            release.write_text(k40.KERNEL_RELEASE + "\n")
             template = {"LICENSE": b"license", "tools/ak3-core.sh": b"core", "tools/magiskboot": b"mb",
                         "tools/busybox": b"bb", "META-INF/com/google/android/update-binary": b"entry"}
 
@@ -138,6 +177,14 @@ class K40RealSourceTests(unittest.TestCase):
                 return template[arguments[-1].removeprefix("HEAD:")]
 
             with patch.object(k40.subprocess, "check_output", side_effect=git):
+                release.write_text("4.19.325-perf+\n")
+                with self.assertRaisesRegex(ValueError, "kernel release"):
+                    k40.package(root / "kernel", root / "template", root / "dist")
+                release.write_text(k40.KERNEL_RELEASE + "\n")
+                (boot / "Image").write_bytes(image.replace(k40.KERNEL_RELEASE.encode(), b"4.19.325-perf+"))
+                with self.assertRaisesRegex(ValueError, "binary kernel release"):
+                    k40.package(root / "kernel", root / "template", root / "dist")
+                (boot / "Image").write_bytes(image)
                 output = k40.package(root / "kernel", root / "template", root / "dist")
             with zipfile.ZipFile(output) as archive:
                 self.assertIsNone(archive.testzip())
@@ -147,6 +194,7 @@ class K40RealSourceTests(unittest.TestCase):
                     expected, name = line.split("  ", 1)
                     self.assertEqual(hashlib.sha256(archive.read(name)).hexdigest(), expected)
                 self.assertFalse(json.loads(archive.read("package-info.json"))["device_boot_tested"])
+                self.assertEqual(json.loads(archive.read("package-info.json"))["kernel_release"], k40.KERNEL_RELEASE)
 
 
 if __name__ == "__main__":
