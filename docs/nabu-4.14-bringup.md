@@ -197,9 +197,18 @@ long-duration stability acceptance. Process isolation remains unsupported.
 The postboot R-debug round ended after six commands with none outstanding or
 queued. The single flash/reboot authorization is consumed; do not replay the
 initially disconnected reboot RPC or perform another flash/reboot without new
-authorization. This candidate has not been uploaded to OSS. External receipts
+authorization. At that acceptance checkpoint it had not been uploaded to OSS. External receipts
 and screenshots are retained beside the tested AK3 under
 C:/Users/vring/Documents/Codex/bakasu-test-builds/nabu-4.14.180/35345/susfs-47722829932/.
 The ZIP's packaging-time kernel_device_tested=false is historical metadata;
 the tested ZIP is not rebuilt to update it. runtime-acceptance.json records
 the later device evidence separately.
+
+On the user's subsequent publication request, the unchanged tested AK3 was
+uploaded to Beijing OSS bucket root-r, endpoint https://oss-cn-beijing.aliyuncs.com,
+under pan/\u641e\u673a\u8d44\u6e90/\u5c0f\u7c73/PAD/PAD5/ (Unicode path components
+are written here as escapes). The full 22467733-byte object was read back and
+its SHA-256 matched the AK3 hash above. The existing .openlist marker was
+unchanged; no remote objects or local packages were deleted. The external
+oss-pad5-publication.json receipt records the exact Unicode object key and
+before/after inventory. OSS publication does not broaden device acceptance.
