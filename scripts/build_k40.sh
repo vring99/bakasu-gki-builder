@@ -20,7 +20,8 @@ make "${args[@]}" alioth_defconfig
 KCONFIG_CONFIG=out/.config bash scripts/kconfig/merge_config.sh -m out/.config "$repo_root/config/redmi-k40-miui.config"
 make "${args[@]}" olddefconfig
 python3 "$repo_root/scripts/k40.py" check-config out/.config
-make "${args[@]}" -j"$(nproc)" fs/notify/fdinfo.o fs/susfs.o fs/exec.o fs/open.o fs/stat.o fs/read_write.o kernel/reboot.o
+make "${args[@]}" -j"$(nproc)" fs/notify/fdinfo.o fs/susfs.o fs/exec.o fs/open.o fs/stat.o fs/read_write.o \
+    kernel/sys.o kernel/reboot.o drivers/input/input.o
 make "${args[@]}" -j"$(nproc)" Image
 test -s out/vmlinux
 grep -Eq ' [tT] ksu_handle_sys_reboot$' out/System.map

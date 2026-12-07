@@ -114,7 +114,7 @@ def native_hooks(filename, source):
         return replace_once(source, anchor, anchor + guarded(
             "\tif (static_branch_likely(&ksu_is_init_rc_hook_enabled))\n\t\t" + HOOKS[filename]))
     if filename == "kernel/sys.c":
-        source = declare(source, "SYSCALL_DEFINE3(setresuid,",
+        source = declare(source, "long __sys_setresuid(",
                          "extern int ksu_handle_setresuid(uid_t, uid_t, uid_t);")
         anchor = "\tksuid = make_kuid(ns, suid);\n"
         return replace_once(source, anchor, anchor + "\n" + guarded("\t" + HOOKS[filename]))
@@ -138,6 +138,9 @@ def verify(kernel):
         source = (kernel / filename).read_text(encoding="utf8")
         if source.count(call) != 1 or "CONFIG_KSU_MANUAL_HOOK" in source:
             raise ValueError(f"Missing or conflicting native SUSFS hook: {filename}")
+        function = call.split("(", 1)[0]
+        if source.index("extern int " + function) > source.index(call):
+            raise ValueError(f"Native hook declaration follows its caller: {filename}")
         for stale in ("ksu_execveat_hook", "ksu_vfs_read_hook", "ksu_input_hook", "(int *)AT_FDCWD"):
             if stale in source:
                 raise ValueError(f"Stale legacy hook: {filename}: {stale}")

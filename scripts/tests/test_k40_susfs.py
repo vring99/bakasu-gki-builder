@@ -112,6 +112,12 @@ class K40RealSourceTests(unittest.TestCase):
             self.assertIn("struct filename **", result)
             self.assertIn("filename_lookup(dfd, fname", result)
 
+    def test_setresuid_declaration_precedes_the_shared_compat_helper(self):
+        clean = adapter.strip_legacy_hooks("kernel/sys.c", self.source("kernel/sys.c"))
+        result = adapter.native_hooks("kernel/sys.c", clean)
+        self.assertLess(result.index("extern int ksu_handle_setresuid"), result.index("long __sys_setresuid("))
+        self.assertLess(result.index("long __sys_setresuid("), result.index("ksu_handle_setresuid(ruid, euid, suid);"))
+
     def test_package_has_verified_raw_image_and_no_replacement_device_trees(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
