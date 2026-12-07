@@ -24,6 +24,22 @@ def digest(data):
 
 
 class NabuAk3PackageTests(unittest.TestCase):
+    def test_candidate_rejects_unfinished_or_wrong_source_build(self):
+        for receipt in ({}, {"version": 35345, "conclusion": "in_progress"},
+                        {"version": 35345, "conclusion": "success", "pro_commit": "new-source"}):
+            with self.assertRaisesRegex(ValueError, "successful fixed-source"):
+                PACKAGE.validate_candidate(receipt)
+
+    def test_candidate_requires_exact_identity_hashes(self):
+        receipt = {"version": 35345, "pro_commit": PACKAGE.SUSFS_PRO_REV, "flavor": "pro-susfs",
+                   "conclusion": "success", "susfs_reference": PACKAGE.SUSFS_REV,
+                   "run": 1, "zip_sha256": "0" * 64, "raw_arm64_sha256": "1" * 64,
+                   "builder_sha": "2" * 40}
+        PACKAGE.validate_candidate(receipt)
+        receipt["zip_sha256"] = "bad"
+        with self.assertRaisesRegex(ValueError, "identity"):
+            PACKAGE.validate_candidate(receipt)
+
     def test_unknown_artifact_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "kernel.zip"

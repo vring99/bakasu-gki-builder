@@ -129,6 +129,8 @@ def fdinfo_patch(patch):
                             "+\t\t\t\t\t\t(mark->mask & IN_ALL_EVENTS));")
     if "inotify_mark_user_mask" in result:
         raise ValueError("Unadapted newer inotify ABI")
+    # nabu declares its original mask here; C labels require a statement first.
+    result = replace_once(result, "+orig_flow:\n", "+orig_flow:\n+\t\t;\n")
     return result
 
 

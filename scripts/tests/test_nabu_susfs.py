@@ -37,6 +37,16 @@ class NabuSusfsTests(unittest.TestCase):
         self.assertIn("&fname", SUSFS.HOOKS["fs/open.c"])
         self.assertIn("&fname", SUSFS.HOOKS["fs/stat.c"])
 
+    def test_fdinfo_label_has_a_statement_before_nabu_declaration(self):
+        old = (' \t\tseq_printf(m, "inotify wd:%x ino:%lx sdev:%x mask:%x ignored_mask:0 ",\n'
+               ' \t\t\t   inode_mark->wd, inode->i_ino, inode->i_sb->s_dev,\n'
+               ' \t\t\t   inotify_mark_user_mask(mark));\n')
+        fixture = 'diff --git a/fs/notify/fdinfo.c b/fs/notify/fdinfo.c\n+orig_flow:\n' + old
+        result = SUSFS.fdinfo_patch(fixture)
+        self.assertIn('+orig_flow:\n+\t\t;\n', result)
+        self.assertIn('u32 mask = mark->mask & IN_ALL_EVENTS;', result)
+        self.assertIn('mask, mark->ignored_mask);', result)
+
 
 if __name__ == "__main__":
     unittest.main()

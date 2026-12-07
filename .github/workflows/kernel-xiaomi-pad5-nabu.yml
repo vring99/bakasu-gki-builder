@@ -29,7 +29,8 @@ jobs:
       CLANG_REV: 252aba16f513a857bc923172f67b0e55e23de35f
       GCC64_REV: 606f80986096476912e04e5c2913685a8f2c3b65
       GCC32_REV: b0c6a654327ca8796bed1e61dffcf523d04dceaa
-      BAKASU_REV: 078c767ae8ac73818e982c3806a74a3f12100011
+      BAKASU_REV: ccca6f1e2a58cd1a92f520b1ffcad8de4b21ff21
+      BAKASU_BRANCH: codex/nabu-susfs-35345-20261207
       MIUI_MODULE_LAYOUT_CRC: '0x92d784f3'
       AUDIO_REV: d41f8e1a6827294af6a61adbe18544518e750166
       WLAN_REV: ec6815450ff18c9578346c0508ed19605154e47b
@@ -114,10 +115,20 @@ jobs:
           BAKASU_DEPLOY_KEY: ${{ secrets.BAKASU_DEPLOY_KEY }}
         run: |
           cd nabu
-          bash ../builder/scripts/checkout_bakasu.sh "$BAKASU_REV"
+          bash ../builder/scripts/checkout_bakasu.sh "$BAKASU_REV" "$BAKASU_BRANCH"
           grep -Fx 'KSU_VERSION := 35345' KernelSU/kernel/Kbuild
           grep -Fx '4.3.0' KernelSU/kernel/VERSION
           if [[ "$FLAVOR" == pro-susfs ]]; then
+            git -C KernelSU show 078c767ae8ac73818e982c3806a74a3f12100011:kernel/selinux/sepolicy.c \
+              > "$RUNNER_TEMP/nabu-baseline-sepolicy.c"
+            echo 'Expecting the original recorder to reject legacy flex_array storage:'
+            if BAKASU_POLICY_RECORDER_SOURCE="$RUNNER_TEMP/nabu-baseline-sepolicy.c" \
+                python3 -m unittest discover -s KernelSU/scripts/tests \
+                -p test_susfs_policy_records.py -k test_production_recorder -v; then
+              echo '::error::The legacy AVTAB regression did not reproduce'
+              exit 1
+            fi
+            python3 -m unittest discover -s KernelSU/scripts/tests -p test_susfs_policy_records.py -v
             python3 ../builder/scripts/prepare_nabu_susfs.py . ../susfs-reference
             python3 ../builder/scripts/prepare_nabu_susfs.py --check .
             python3 ../builder/scripts/check_bakasu_susfs_type_keys.py \
@@ -220,6 +231,10 @@ jobs:
           printf 'module_layout: candidate=%s stock=%s (V14.0.7.0.TKXCNXM)\n' "$crc" "$MIUI_MODULE_LAYOUT_CRC" | tee "$RUNNER_TEMP/nabu-module-layout.txt"
           # Old vendor modules are never forced. Their audio/WLAN replacements are built in.
           echo 'Driver mode: official nabu audio/WLAN built-ins; original module CRC checking remains enabled.'
+          if [[ "$FLAVOR" == pro-susfs ]]; then
+            make "${args[@]}" -j"$(nproc)" fs/notify/fdinfo.o fs/susfs.o \
+              2>&1 | tee "$RUNNER_TEMP/nabu-susfs-probe.log"
+          fi
           if ! make "${args[@]}" -j"$(nproc)" Image-dtb 2>&1 | tee "$RUNNER_TEMP/nabu-build.log"; then
             if [[ -s "$NABU_CC_REPORT" ]]; then tail -n 25 "$NABU_CC_REPORT"; fi
             exit 1
@@ -280,6 +295,7 @@ jobs:
             ${{ runner.temp }}/nabu-compiler-probe.log
             ${{ runner.temp }}/nabu-module-abi.log
             ${{ runner.temp }}/nabu-module-layout.txt
+            ${{ runner.temp }}/nabu-susfs-probe.log
             nabu/out/kernel/module.symtypes
             nabu/out/.config
           include-hidden-files: true

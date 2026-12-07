@@ -2,7 +2,11 @@
 set -euo pipefail
 
 pin=${1:?BakaSU commit required}
+branch=${2:-codex/build-35233}
 [[ $pin =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid BakaSU commit' >&2; exit 2; }
+[[ $branch == codex/* ]] && git check-ref-format --branch "$branch" >/dev/null || {
+    echo 'Invalid BakaSU source branch' >&2; exit 2;
+}
 [[ ! -e KernelSU ]] || { echo 'KernelSU already exists' >&2; exit 2; }
 [[ -n ${BAKASU_DEPLOY_KEY:-} ]] || { echo 'Missing BAKASU_DEPLOY_KEY' >&2; exit 2; }
 
@@ -16,7 +20,7 @@ printf -v GIT_SSH_COMMAND 'ssh -F /dev/null -o BatchMode=yes -o IdentityAgent=no
     "$auth_dir/known_hosts" "$auth_dir/key"
 export GIT_SSH_COMMAND GIT_TERMINAL_PROMPT=0
 
-git clone --branch codex/build-35233 --single-branch git@github.com:vring99/BakaSU.git KernelSU
+git clone --branch "$branch" --single-branch git@github.com:vring99/BakaSU.git KernelSU
 git -C KernelSU merge-base --is-ancestor "$pin" HEAD
 git -C KernelSU show "$pin:kernel/setup.sh" > "$auth_dir/setup.sh"
 bash "$auth_dir/setup.sh" "$pin"

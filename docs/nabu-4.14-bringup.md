@@ -127,3 +127,19 @@ reported as a converter repair being applied.
 This source/preparation validation does not establish a successful kernel
 compile, SUSFS runtime behavior or boot acceptance. Keep the working manual
 kernel and rollback image until the new candidate passes those separate gates.
+
+The first SUSFS cloud run 47720723145 failed at two real compile boundaries:
+the upstream fdinfo orig_flow label preceded nabu's mask declaration, and the
+native Pro policy recorder assumed array-backed AVTAB buckets. The fdinfo
+adapter now inserts a null statement after that label. Pro receives a native
+compatibility-only child commit, ccca6f1e2a58cd1a92f520b1ffcad8de4b21ff21, on
+codex/nabu-susfs-35345-20261207. It detects flex_array storage from avtab.h and
+uses flex_array_get_ptr for that layout. It changes no policy rules, record
+selection or enforcement. Version 35345 and UAPI 6 remain fixed.
+
+The source checkout helper retains codex/build-35233 as its default but accepts
+an explicitly supplied codex branch for this isolated native fix. The next
+nabu run first demonstrates the old recorder failure with the new legacy
+fixture, then requires the fixed recorder fixture to pass with both layouts.
+It also compiles fdinfo.o and susfs.o before the full kernel. No native Pro
+SELinux code is overlaid by the builder.
