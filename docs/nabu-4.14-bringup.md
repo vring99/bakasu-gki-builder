@@ -92,8 +92,8 @@ different existing content and symlinks are rejected. Decrypted /data access
 is required. The installer verifies its payload checksums and boot readback.
 No vendor_boot, dtbo, vbmeta, other slot or vendor modules are flashed.
 
-AnyKernel3 packaging is not broader hardware/vendor compatibility. This remains
-a nabu 4.14 target without SUSFS or process isolation. Host regression tests
+AnyKernel3 packaging is not broader hardware/vendor compatibility. This manual
+flavor remains a nabu 4.14 target without SUSFS or process isolation. Host regression tests
 exercise the overlay's branches with mocked magiskboot; these are not actual
 magiskboot repacking or AK3 installation tests. The tablet went offline before
 the planned device-side file-only repack check. The existing boot installation
@@ -143,3 +143,63 @@ nabu run first demonstrates the old recorder failure with the new legacy
 fixture, then requires the fixed recorder fixture to pass with both layouts.
 It also compiles fdinfo.o and susfs.o before the full kernel. No native Pro
 SELinux code is overlaid by the builder.
+
+## SUSFS cloud build and device acceptance, 2026-12-07
+
+The later pro-susfs candidate passed the separate build and device gates above:
+
+- Builder: 497a6fc5ee067659de2c6d1fb34aa21f0e646dd4.
+- Native Pro: ccca6f1e2a58cd1a92f520b1ffcad8de4b21ff21, the compatibility-only
+  child of 078c767ae8ac73818e982c3806a74a3f12100011 described above.
+- Cloud run: https://github.com/vring99/bakasu-gki-builder/actions/runs/47722829932.
+- Job 146314199637 succeeded; artifact 16018444552 is nabu-4.14.180-pro-susfs.
+- CI archive SHA-256: d3a742b2aa05864489f7cbb0ecc756f2c52c77392a018f9e34e3da41ee0911a8.
+- Raw ARM64 Image SHA-256: 559723f9b6a0f3d972af21fb15a030cce44a3034593d50d3b4ab8b9f0e10e7a5.
+- AK3: 35345-nabu-4.14.180-SUSFS-AnyKernel3.zip, 22467733 bytes.
+- AK3 SHA-256: 50d7de83d64b6023519465c21200390cb509c0b5f1c2f6f3c2ca263d157d3d65.
+
+All archive entries passed CRC checks, payload hashes matched, and the eight
+original touch firmware blobs matched byte-for-byte. The native legacy AVTAB
+fixture demonstrated the old recorder failure and passed with the repaired
+recorder on both storage layouts. Kernel and C fixture compilation took place
+on GitHub, not locally. The context converter remained honestly not_applicable.
+
+The user authorized one current-slot flash and one reboot after verification.
+The upstream AK3 core with the reviewed nabu overlay actually installed the
+candidate to boot_a. The clean ramdisk and boot-header parameters were retained.
+Full boot_a readback matched both before and after reboot:
+6efedbdfaeb2e30204e3ddf99532c919ce62def598854398578bfc2d3255617a.
+boot_b, vendor_boot_a, dtbo_a, vbmeta_a and vbmeta_system_a retained their hashes.
+The previous working manual boot and factory rollback backup remain available.
+
+At 08:50-08:53 Asia/Shanghai, boot ID changed from
+94f0d003-e2f1-4393-95fa-20ae40e01654 to
+3e5f4f58-fbcf-45fe-8eb4-824b23cdd1c2. R-debug reconnected automatically,
+boot_completed was 1 and boot animation was stopped. Root returned UID 0 in
+u:r:muxin_system:s0 while SELinux remained Enforcing. The manager reported
+Built-in / working, manager 4.3.0 (35345/6), and driver
+v4.3.0-ccca6f1e (35345/6). Both ksud and the manager SUSFS page recognized
+v2.4.0 / NON-GKI and all nine configured feature interfaces. The kernel log
+reported successful SUSFS initialization. No SUSFS switches were changed.
+
+Running CONFIG_KSU_SUSFS=y and the manual-hook option was unset. Seccomp and
+Seccomp filter stayed enabled: SystemUI, Settings and system_server were mode
+2; manager and Root-allowed R-debug were mode 0 under the existing native Pro
+legacy behavior. No forced Seccomp filter was introduced.
+
+BPF programs loaded, wlan0 existed, WLAN driver status was ok, Wi-Fi was enabled
+and scan output contained 13 rows. Touch firmware reported version 25 and a
+32 by 50 matrix. The audio card registered and 125 /dev/snd nodes existed.
+These are limited probes, not physical touch, stylus, camera, audible playback,
+Internet access, detector-app outcomes, individual hiding-rule validation or
+long-duration stability acceptance. Process isolation remains unsupported.
+
+The postboot R-debug round ended after six commands with none outstanding or
+queued. The single flash/reboot authorization is consumed; do not replay the
+initially disconnected reboot RPC or perform another flash/reboot without new
+authorization. This candidate has not been uploaded to OSS. External receipts
+and screenshots are retained beside the tested AK3 under
+C:/Users/vring/Documents/Codex/bakasu-test-builds/nabu-4.14.180/35345/susfs-47722829932/.
+The ZIP's packaging-time kernel_device_tested=false is historical metadata;
+the tested ZIP is not rebuilt to update it. runtime-acceptance.json records
+the later device evidence separately.
