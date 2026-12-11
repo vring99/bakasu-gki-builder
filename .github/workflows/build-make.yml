@@ -361,10 +361,8 @@ jobs:
           echo "下载 common 源码: android.googlesource.com/kernel/common.git ${KERNEL_SOURCE_REF}..."
           echo "https://android.googlesource.com/kernel/common.git/+archive/${KERNEL_SOURCE_REF}.tar.gz"
           rm -rf common common.tar.gz
-          curl -L "https://android.googlesource.com/kernel/common.git/+archive/${KERNEL_SOURCE_REF}.tar.gz" -o common.tar.gz
-          mkdir -p common
-          tar -xzf common.tar.gz -C common
-          rm -f common.tar.gz
+          bash "$GITHUB_WORKSPACE/scripts/fetch_common_source.sh" \
+            https://android.googlesource.com/kernel/common.git "$KERNEL_SOURCE_REF" common
           git -C common log -1 --oneline || true
 
           echo "下载 6.12 make 编译工具链..."
