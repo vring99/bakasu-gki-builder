@@ -1189,6 +1189,10 @@ jobs:
             python3 "$GITHUB_WORKSPACE/scripts/check_bakasu_proc_native.py" "$KERNEL_ROOT"
           fi
 
+      - name: Complete upstream SUSFS kallsyms host-tool integration
+        if: inputs.ksu_variant == 'BakaSU Pro' && inputs.enable_susfs
+        run: python3 "$GITHUB_WORKSPACE/scripts/susfs_kallsyms.py" "$KERNEL_ROOT/common"
+
       - name: Select BakaSU Tracepoint hooks without SUSFS
         id: bakasu_tracepoint_setup
         if: inputs.ksu_variant == 'BakaSU Pro' && !inputs.enable_susfs
