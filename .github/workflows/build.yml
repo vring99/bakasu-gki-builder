@@ -114,6 +114,7 @@ jobs:
             35325) commit=ddc06daf026867e537a3c8d532f1223d5b3cc920 ;;
             35335) commit=f44cbae5c1ce6633cc4657fc5b971703c4ffef5e ;;
             35345) commit=ffd374c019aefacf103452c2148ba6c51dc496c6 ;;
+            35355) commit=e0013c7274449a86d09b3f31bffd220fe11e00ec ;;
             35315) commit=2788f3f20daed12160106294f0bb3c98aa7672f2 ;;
             35305) commit=5d3c0d1ac8deaa5117526b07c5dca1b451a03c7c ;;
             35295) commit=36c14ab8cd7b69a707f6dd3aabd5805a837036fd ;;
@@ -1181,10 +1182,10 @@ jobs:
           python3 "$KSU_SOURCE/scripts/susfs_context_buffer.py" --file "$KERNEL_ROOT/common/security/selinux/ss/services.c" --check
 
       - name: Record BakaSU Pro ${{ inputs.bakasu_version }} builtin source integration
-        if: inputs.ksu_variant == 'BakaSU Pro' && (inputs.bakasu_version == '35335' || inputs.bakasu_version == '35345')
+        if: inputs.ksu_variant == 'BakaSU Pro' && (inputs.bakasu_version == '35335' || inputs.bakasu_version == '35345' || inputs.bakasu_version == '35355')
         run: |
           bash "$GITHUB_WORKSPACE/scripts/audit-bakasu-35335-builtin.sh" source "$KERNEL_ROOT" "$DEFCONFIG"
-          if [[ "${{ inputs.bakasu_version }}" == 35345 ]]; then
+          if [[ "${{ inputs.bakasu_version }}" == 35345 || "${{ inputs.bakasu_version }}" == 35355 ]]; then
             python3 "$GITHUB_WORKSPACE/scripts/check_bakasu_proc_native.py" "$KERNEL_ROOT"
           fi
 
@@ -1432,7 +1433,7 @@ jobs:
             SRC_DIR="$KERNEL_ROOT/bazel-bin/common/kernel_aarch64"
           fi
 
-          if [[ "${{ inputs.ksu_variant }}" == 'BakaSU Pro' && ( "${{ inputs.bakasu_version }}" == 35335 || "${{ inputs.bakasu_version }}" == 35345 ) ]]; then
+          if [[ "${{ inputs.ksu_variant }}" == 'BakaSU Pro' && ( "${{ inputs.bakasu_version }}" == 35335 || "${{ inputs.bakasu_version }}" == 35345 || "${{ inputs.bakasu_version }}" == 35355 ) ]]; then
             bash "$GITHUB_WORKSPACE/scripts/audit-bakasu-35335-builtin.sh" image "$KERNEL_ROOT" "$SRC_DIR/Image" "${{ inputs.kernel_version }}" "${{ inputs.bakasu_version }}"
           fi
           cp "$SRC_DIR/Image" ./bootimgs/

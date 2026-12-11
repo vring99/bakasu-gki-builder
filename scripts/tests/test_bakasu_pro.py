@@ -23,6 +23,7 @@ KERNEL_PINS = {
     "35325": "ddc06daf026867e537a3c8d532f1223d5b3cc920",
     "35335": "f44cbae5c1ce6633cc4657fc5b971703c4ffef5e",
     "35345": "ffd374c019aefacf103452c2148ba6c51dc496c6",
+    "35355": "e0013c7274449a86d09b3f31bffd220fe11e00ec",
 }
 FULL_ENTRIES = {
     "kernel-a12-5-10.yml", "kernel-a13-5-15.yml", "kernel-a14-6-1.yml",
@@ -51,7 +52,7 @@ class ProWorkflowTests(unittest.TestCase):
                         else:
                             expected = ["35275"]
                             if path.name == "kernel-custom.yml":
-                                expected.extend(("35315", "35325", "35335", "35345"))
+                                expected.extend(("35315", "35325", "35335", "35345", "35355"))
                         self.assertEqual(schema["options"], expected)
             for job in workflow.get("jobs", {}).values():
                 selected = job.get("with", {}).get(INPUT)
@@ -70,19 +71,29 @@ class ProWorkflowTests(unittest.TestCase):
         self.assertEqual(kernel["uses"], "./.github/workflows/build.yml")
         self.assertEqual(kernel["with"]["onlyAk3"], "${{ inputs.onlyAk3 || false }}")
         self.assertEqual(jobs["get-ksu-manager"]["if"],
-                         "inputs.bakasu_version != '35315' && inputs.bakasu_version != '35325' && inputs.bakasu_version != '35335' && inputs.bakasu_version != '35345'")
+                         "inputs.bakasu_version != '35315' && inputs.bakasu_version != '35325' && inputs.bakasu_version != '35335' && inputs.bakasu_version != '35345' && inputs.bakasu_version != '35355'")
 
     def test_source_preflight_checks_latest_release(self):
         job = read("bakasu-source-check.yml")["jobs"]["verify-source"]
         run = next(s["run"] for s in job["steps"] if "scripts/checkout_bakasu.sh" in s.get("run", ""))
-        self.assertIn('scripts/checkout_bakasu.sh" ' + KERNEL_PINS["35345"], run)
-        self.assertIn("grep -Fx 'KSU_VERSION := 35345'", run)
+        self.assertIn('scripts/checkout_bakasu.sh" ' + KERNEL_PINS["35355"], run)
+        self.assertIn("grep -Fx 'KSU_VERSION := 35355'", run)
         self.assertIn("scripts/check_bakasu_proc_native.py", run)
         self.assertIn("grep -Fx '4.3.0'", run)
-        self.assertIn('extra["managerVersionCode"] = 35345', run)
-        self.assertIn('const MAINTENANCE_VERSION_CODE: u32 = 35345;', run)
+        self.assertIn('extra["managerVersionCode"] = 35355', run)
+        self.assertIn('const MAINTENANCE_VERSION_CODE: u32 = 35355;', run)
         self.assertIn("kernelsu-objs += feature/proc_app_access.o", run)
         self.assertIn("kernelsu-objs += feature/proc_app_query.o", run)
+
+    def test_35355_keeps_builtin_source_and_image_checks(self):
+        for name in BUILDERS:
+            steps = next(iter(read(name)["jobs"].values()))["steps"]
+            source = next(s for s in steps if s.get("name", "").startswith("Record BakaSU Pro"))
+            self.assertIn("inputs.bakasu_version == '35355'", source["if"])
+            self.assertIn('35355', source["run"])
+            self.assertIn("scripts/check_bakasu_proc_native.py", source["run"])
+            image = next(s for s in steps if "builtin.sh\" image" in s.get("run", ""))
+            self.assertIn('"${{ inputs.bakasu_version }}" == 35355', image["run"])
 
     def test_builders_use_native_source_without_overwriting_it(self):
         for name in BUILDERS:

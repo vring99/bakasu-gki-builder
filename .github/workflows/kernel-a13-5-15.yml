@@ -31,6 +31,7 @@ on:
           - "35325"
           - "35335"
           - "35345"
+          - "35355"
         default: "35295"
       kernelsu_branch:
         description: "KSU 分支"
