@@ -7,6 +7,9 @@ on:
       - scripts/checkout_bakasu.sh
       - scripts/fetch_common_source.sh
       - scripts/tests/test_common_source.py
+      - scripts/susfs_kallsyms.py
+      - scripts/tests/test_susfs_kallsyms.py
+      - scripts/tests/fixtures/susfs-kallsyms/**
       - .github/workflows/bakasu-source-check.yml
   workflow_dispatch:
 
