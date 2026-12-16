@@ -1,0 +1,55 @@
+name: Redmi Note 11 Pro CN - Xiaomi 4.14.186
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/pissarro-cn-4.14-20261216]
+    paths:
+      - .github/workflows/kernel-redmi-note11pro.yml
+      - scripts/build_pissarro.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pissarro-cn-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  stock:
+    name: pissarro / MT6877 / CN user
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check host dependencies
+        run: |
+          set -eu
+          missing=()
+          for pkg in bc bison flex libssl-dev libelf-dev libncurses-dev libtinfo5 libxml2-utils python3; do
+            dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed' || missing+=("$pkg")
+          done
+          if (( ${#missing[@]} )); then
+            sudo apt-get -o Acquire::Retries=3 update -qq
+            sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends "${missing[@]}"
+          fi
+      - name: Fetch pinned Xiaomi sources and AOSP tools
+        run: bash scripts/build_pissarro.sh fetch
+      - name: Configure CN user build
+        run: bash scripts/build_pissarro.sh configure
+      - name: Build ARM64 kernel and device tree
+        run: bash scripts/build_pissarro.sh build
+      - name: Verify and collect images
+        run: bash scripts/build_pissarro.sh verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Redmi-Note-11-Pro-CN-pissarro-4.14.186-stock
+          path: release/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pissarro-diagnostics
+          path: logs/
+          if-no-files-found: ignore
