@@ -24,6 +24,7 @@ KERNEL_PINS = {
     "35335": "f44cbae5c1ce6633cc4657fc5b971703c4ffef5e",
     "35345": "ffd374c019aefacf103452c2148ba6c51dc496c6",
     "35355": "047e00cc2eee679066e2151a135270cdf42c1096",
+    "35365": "4bd671b43fba2282cbc22c1cfc510b4e5c0720fd",
 }
 FULL_ENTRIES = {
     "kernel-a12-5-10.yml", "kernel-a13-5-15.yml", "kernel-a14-6-1.yml",
@@ -52,7 +53,7 @@ class ProWorkflowTests(unittest.TestCase):
                         else:
                             expected = ["35275"]
                             if path.name == "kernel-custom.yml":
-                                expected.extend(("35315", "35325", "35335", "35345", "35355"))
+                                expected.extend(("35315", "35325", "35335", "35345", "35355", "35365"))
                         self.assertEqual(schema["options"], expected)
             for job in workflow.get("jobs", {}).values():
                 selected = job.get("with", {}).get(INPUT)
@@ -71,17 +72,17 @@ class ProWorkflowTests(unittest.TestCase):
         self.assertEqual(kernel["uses"], "./.github/workflows/build.yml")
         self.assertEqual(kernel["with"]["onlyAk3"], "${{ inputs.onlyAk3 || false }}")
         self.assertEqual(jobs["get-ksu-manager"]["if"],
-                         "inputs.bakasu_version != '35315' && inputs.bakasu_version != '35325' && inputs.bakasu_version != '35335' && inputs.bakasu_version != '35345' && inputs.bakasu_version != '35355'")
+                         "inputs.bakasu_version != '35315' && inputs.bakasu_version != '35325' && inputs.bakasu_version != '35335' && inputs.bakasu_version != '35345' && inputs.bakasu_version != '35355' && inputs.bakasu_version != '35365'")
 
     def test_source_preflight_checks_latest_release(self):
         job = read("bakasu-source-check.yml")["jobs"]["verify-source"]
         run = next(s["run"] for s in job["steps"] if "scripts/checkout_bakasu.sh" in s.get("run", ""))
-        self.assertIn('scripts/checkout_bakasu.sh" ' + KERNEL_PINS["35355"], run)
-        self.assertIn("grep -Fx 'KSU_VERSION := 35355'", run)
+        self.assertIn('scripts/checkout_bakasu.sh" ' + KERNEL_PINS["35365"], run)
+        self.assertIn("grep -Fx 'KSU_VERSION := 35365'", run)
         self.assertIn("scripts/check_bakasu_proc_native.py", run)
         self.assertIn("grep -Fx '4.3.0'", run)
-        self.assertIn('extra["managerVersionCode"] = 35355', run)
-        self.assertIn('const MAINTENANCE_VERSION_CODE: u32 = 35355;', run)
+        self.assertIn('extra["managerVersionCode"] = 35365', run)
+        self.assertIn('const MAINTENANCE_VERSION_CODE: u32 = 35365;', run)
         self.assertIn("kernelsu-objs += feature/proc_app_access.o", run)
         self.assertIn("kernelsu-objs += feature/proc_app_query.o", run)
 
