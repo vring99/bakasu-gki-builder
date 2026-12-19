@@ -135,6 +135,7 @@ jobs:
   build-kernel-a16-6-12:
     name: "6.12.${{ matrix.sub_level }}-${{ matrix.os_patch_level }}"
     strategy:
+      max-parallel: 4
       fail-fast: false
       matrix:
         include:

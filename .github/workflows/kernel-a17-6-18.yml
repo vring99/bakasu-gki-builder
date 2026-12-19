@@ -75,6 +75,7 @@ jobs:
   build-kernel-a17-6-18:
     name: "6.18.${{ matrix.sub_level }}-${{ matrix.os_patch_level }}"
     strategy:
+      max-parallel: 4
       fail-fast: false
       matrix:
         include:

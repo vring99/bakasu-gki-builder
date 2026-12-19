@@ -24,7 +24,7 @@ KERNEL_PINS = {
     "35335": "f44cbae5c1ce6633cc4657fc5b971703c4ffef5e",
     "35345": "ffd374c019aefacf103452c2148ba6c51dc496c6",
     "35355": "047e00cc2eee679066e2151a135270cdf42c1096",
-    "35365": "4bd671b43fba2282cbc22c1cfc510b4e5c0720fd",
+    "35365": "3d2a9ac4a49c48cdeba78d50083d23cbf3e74759",
 }
 FULL_ENTRIES = {
     "kernel-a12-5-10.yml", "kernel-a13-5-15.yml", "kernel-a14-6-1.yml",
