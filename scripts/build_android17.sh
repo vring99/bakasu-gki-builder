@@ -38,7 +38,11 @@ test -s "$resolved"
 required=(CONFIG_KSU=y CONFIG_KALLSYMS=y CONFIG_KALLSYMS_ALL=y
     '# CONFIG_KSU_MULTI_MANAGER_SUPPORT is not set')
 if [[ "${ENABLE_SUSFS:-false}" == true ]]; then
-    required+=(CONFIG_KSU_SUSFS=y)
+    required+=(CONFIG_KSU_SUSFS=y CONFIG_KSU_SUSFS_SUS_PATH=y
+        CONFIG_KSU_SUSFS_SUS_MOUNT=y CONFIG_KSU_SUSFS_SUS_KSTAT=y
+        CONFIG_KSU_SUSFS_SUS_MAP=y CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
+        CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
+        '# CONFIG_KSU_TRACEPOINT_HOOK is not set' '# CONFIG_KSU_MANUAL_HOOK is not set')
 else
     required+=(CONFIG_KSU_TRACEPOINT_HOOK=y CONFIG_HAVE_SYSCALL_TRACEPOINTS=y CONFIG_TRACEPOINTS=y
         '# CONFIG_KSU_SUSFS is not set' '# CONFIG_KSU_MANUAL_HOOK is not set')
@@ -49,6 +53,8 @@ for option in "${required[@]}"; do
         exit 1
     fi
 done
+echo "BakaSU Android 17 resolved hook configuration"
+grep -E '^(CONFIG_KSU(_SUSFS.*)?=|# CONFIG_KSU_(TRACEPOINT_HOOK|MANUAL_HOOK|SUSFS) is not set)' "$resolved"
 
 image="bazel-bin/common/kernel_aarch64/Image"
 test -s "$image"

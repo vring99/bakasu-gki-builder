@@ -1,0 +1,75 @@
+{
+  "port_repo": "WildKernels/GKI_KernelSU_SUSFS",
+  "port_commit": "d281ca6aedeaa07674350962aa0fa4ad826ec74f",
+  "susfs_repo": "simonpunk/susfs4ksu",
+  "susfs_branch": "gki-android16-6.12",
+  "susfs_commit": "9b0b13f069673b9b07b713a5c66977de4d62b175",
+  "patches": [
+    {
+      "path": "6.18_fix_api_deltas.patch",
+      "upstream_path": ".github/actions/susfs-patches/6.18_fix_api_deltas.patch",
+      "sha256": "fa3e73d3d05167ec390fe2f36e722bf93321d33de1b8675f1542dc057b8b002d"
+    },
+    {
+      "path": "6.18_fix_nd_flags.patch",
+      "upstream_path": ".github/actions/susfs-patches/6.18_fix_nd_flags.patch",
+      "sha256": "4cd763959d86cc8bdb74890364f8f54e97348560224a58b36916c4bfe441489e"
+    },
+    {
+      "path": "6.18_fix_page_compat.patch",
+      "upstream_path": ".github/actions/susfs-patches/6.18_fix_page_compat.patch",
+      "sha256": "d12cbfb069aa60b2351bab004b7fcf9966e246cba5c7b37a52adb3bc4986fcd3"
+    },
+    {
+      "path": "6.18_fix_rej_kallsyms.c.patch",
+      "upstream_path": ".github/actions/susfs-patches/6.18_fix_rej_kallsyms.c.patch",
+      "sha256": "6def22d88bfb7f2ea2df9e30b979a7780e8babf66e8c6db34b1ea0f20a012b8e"
+    },
+    {
+      "path": "6.18_fix_rej_link-vmlinux.sh.patch",
+      "upstream_path": ".github/actions/susfs-patches/6.18_fix_rej_link-vmlinux.sh.patch",
+      "sha256": "c79482bd89088faa56c001ce549f534d7ec62e84ce36621b18434f24da65f6a0"
+    },
+    {
+      "path": "6.18_fix_rej_memory.c.patch",
+      "upstream_path": ".github/actions/susfs-patches/6.18_fix_rej_memory.c.patch",
+      "sha256": "2d1ace55f3fab9a4a88e70a085317c4a572e1c209c599f4357f3b21ce03b906d"
+    },
+    {
+      "path": "6.18_fix_rej_namei.c.patch",
+      "upstream_path": ".github/actions/susfs-patches/6.18_fix_rej_namei.c.patch",
+      "sha256": "98006e27d085cc83fd7c95bde56a20e00c476660248a9099d8d8a6e0e6fde493"
+    },
+    {
+      "path": "6.18_fix_rej_namespace.c.patch",
+      "upstream_path": ".github/actions/susfs-patches/6.18_fix_rej_namespace.c.patch",
+      "sha256": "b7f195666295390e26b6fbc39104b8632cacfbdf29363e66275720fa4890612c"
+    },
+    {
+      "path": "6.18_fix_rej_open.c.patch",
+      "upstream_path": ".github/actions/susfs-patches/6.18_fix_rej_open.c.patch",
+      "sha256": "826753ec2c84dbb1d8d59c272b8b53c0438d76c3fccb7c701e4e87f6a09bdec5"
+    },
+    {
+      "path": "6.18_fix_rej_readdir.c.patch",
+      "upstream_path": ".github/actions/susfs-patches/6.18_fix_rej_readdir.c.patch",
+      "sha256": "b03f1c435c0936612d6f517505ad070099a43331ecfbb22c8b00e46c0b2431a9"
+    },
+    {
+      "path": "6.18_fix_rej_stat.c.patch",
+      "upstream_path": ".github/actions/susfs-patches/6.18_fix_rej_stat.c.patch",
+      "sha256": "6402b06f3fb995b9deec92d8f51f039fcd9ed030c1e54c1d30aa025128c5ae39"
+    },
+    {
+      "path": "6.18_fix_rej_task_mmu.c.patch",
+      "upstream_path": ".github/actions/susfs-patches/6.18_fix_rej_task_mmu.c.patch",
+      "sha256": "fe36226b95cd1d4ef7c9c2d8521e23febc620395f6baee9d58d07bd409b5dabc"
+    },
+    {
+      "path": "50_add_susfs_in_gki-android16-6.12.patch",
+      "upstream_path": "kernel_patches/50_add_susfs_in_gki-android16-6.12.patch",
+      "source_sha": "9b0b13f069673b9b07b713a5c66977de4d62b175",
+      "sha256": "f8814e98eb54fd812986ed31d988c943797ad337b906bd578820deb6b43c7d66"
+    }
+  ]
+}

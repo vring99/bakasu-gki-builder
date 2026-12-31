@@ -38,10 +38,10 @@ on:
         type: boolean
         default: false
       cancel_susfs:
-        description: "禁用 SUSFS（官方 6.18 支持尚未发布，保持勾选）"
+        description: "禁用 SUSFS（默认使用 WildKernels 6.18 移植）"
         required: false
         type: boolean
-        default: true
+        default: false
       onlyAk3:
         description: "只打包 AK3（关闭则另含 boot 和 boot-gz 镜像）"
         required: false
@@ -66,7 +66,7 @@ on:
       cancel_susfs:
         required: false
         type: boolean
-        default: true
+        default: false
       onlyAk3:
         required: false
         type: boolean

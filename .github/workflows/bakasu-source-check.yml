@@ -30,6 +30,8 @@ jobs:
         run: CC=clang python3 -m unittest -v scripts.tests.test_susfs_kallsyms
       - name: Verify release and generated KMI attestation
         run: python3 -m unittest -v scripts.tests.test_35375_attestation
+      - name: Verify pinned Android 17 SUSFS port guards
+        run: python3 -m unittest -v scripts.tests.test_susfs_618
       - name: Verify exact source and native version
         env:
           BAKASU_DEPLOY_KEY: ${{ secrets.BAKASU_DEPLOY_KEY }}

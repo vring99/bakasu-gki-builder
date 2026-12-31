@@ -106,5 +106,5 @@ jobs:
     with:
       bakasu_version: "35275"
       use_uni: ${{ inputs.use_uni }}
-      cancel_susfs: true
+      cancel_susfs: false
       onlyAk3: false

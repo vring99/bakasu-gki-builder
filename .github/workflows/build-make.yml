@@ -293,10 +293,7 @@ jobs:
         run: |
           SUSFS_BRANCH="gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}"
           if [[ "${{ inputs.android_version }}" == "android17" && "${{ inputs.kernel_version }}" == "6.18" ]]; then
-            if ! git ls-remote --exit-code --heads https://gitlab.com/simonpunk/susfs4ksu.git "refs/heads/$SUSFS_BRANCH" >/dev/null; then
-              echo "::error::Official $SUSFS_BRANCH is unavailable. Keep SUSFS disabled until official support is published."
-              exit 1
-            fi
+            SUSFS_BRANCH="gki-android16-6.12"
           fi
           echo "克隆 SUSFS (分支: $SUSFS_BRANCH)..."
           if [ "${{ inputs.ksu_variant }}" == "SukiSU" ]; then
@@ -327,11 +324,14 @@ jobs:
             fi
           fi
 
+          if [[ "${{ inputs.android_version }}" == "android17" && "${{ inputs.kernel_version }}" == "6.18" ]]; then
+            git -C susfs4ksu checkout 9b0b13f069673b9b07b713a5c66977de4d62b175
+          fi
           SUSFS_LATEST_COMMIT_DATE=$(git -C susfs4ksu log -1 --date=format:'%Y-%m-%d %H:%M:%S %z' --format='%cd')
           echo "SUSFS_LATEST_COMMIT_DATE=$SUSFS_LATEST_COMMIT_DATE" >> $GITHUB_ENV
           echo "SUSFS 仓库最新提交日期: $SUSFS_LATEST_COMMIT_DATE"
 
-          test -f "$SUSFS4KSU/kernel_patches/50_add_susfs_in_gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}.patch"
+          test -f "$SUSFS4KSU/kernel_patches/50_add_susfs_in_${SUSFS_BRANCH}.patch"
 
       - name: Sync official Android 17 source and toolchains
         id: android17_sync
@@ -691,7 +691,9 @@ jobs:
           SUSFS_VERSION="2.0.0"
 
           # 复制 SUSFS 基础文件
-          cp $SUSFS4KSU/kernel_patches/50_add_susfs_in_gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}.patch ./common/
+          if [[ "${{ inputs.android_version }}" != "android17" || "${{ inputs.kernel_version }}" != "6.18" ]]; then
+            cp $SUSFS4KSU/kernel_patches/50_add_susfs_in_gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}.patch ./common/
+          fi
           cp $SUSFS4KSU/kernel_patches/fs/* ./common/fs/
           cp $SUSFS4KSU/kernel_patches/include/linux/* ./common/include/linux/
 
@@ -723,7 +725,7 @@ jobs:
           cd $KERNEL_ROOT/common
           SUSFS_PATCH="50_add_susfs_in_gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}.patch"
           if [[ "${{ inputs.android_version }}" == "android17" && "${{ inputs.kernel_version }}" == "6.18" ]]; then
-            patch -p1 < "$SUSFS_PATCH"
+            python3 "$GITHUB_WORKSPACE/scripts/apply_susfs_618.py" "$KERNEL_ROOT/common" "$SUSFS4KSU"
           else
             patch -p1 < "$SUSFS_PATCH" || true
           fi

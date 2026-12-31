@@ -51,15 +51,15 @@ class Android17WorkflowTests(unittest.TestCase):
                 if expected == 1:
                     self.assertIn("expected 6.18.31, got 6.18.32", result.stderr)
 
-    def test_future_susfs_enable_fails_clearly_until_official_branch_exists(self):
+    def test_susfs_enable_selects_the_pinned_android17_port(self):
         for name in BUILDERS:
             step = next(s for s in steps(name) if s.get("id") == "clone_susfs")
-            run = step["run"].replace("${{ inputs.android_version }}", "android17").replace(
-                "${{ inputs.kernel_version }}", "6.18").replace("${{ inputs.ksu_variant }}", "BakaSU Pro")
-            result = subprocess.run([BASH, "-e", "-c", 'git() { return 2; };\n' + run],
-                                    capture_output=True, text=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Official gki-android17-6.18 is unavailable", result.stdout)
+            self.assertIn('SUSFS_BRANCH="gki-android16-6.12"', step["run"])
+            self.assertIn("git -C susfs4ksu checkout 9b0b13f069673b9b07b713a5c66977de4d62b175",
+                          step["run"])
+            apply = next(s for s in steps(name) if s.get("name") == "应用 SUSFS 补丁")
+            self.assertIn('scripts/apply_susfs_618.py" "$KERNEL_ROOT/common" "$SUSFS4KSU"',
+                          apply["run"])
 
     def test_family_has_verified_versions_and_future_susfs_switch(self):
         path = WF / "kernel-a17-6-18.yml"
@@ -68,7 +68,7 @@ class Android17WorkflowTests(unittest.TestCase):
         events = workflow.get("on", workflow.get(True))
         for event in ("workflow_dispatch", "workflow_call"):
             inputs = events[event]["inputs"]
-            self.assertIs(inputs["cancel_susfs"]["default"], True)
+            self.assertIs(inputs["cancel_susfs"]["default"], False)
             self.assertIs(inputs["use_uni"]["default"], False)
             self.assertIn("onlyAk3", inputs)
         job = workflow["jobs"]["build-kernel-a17-6-18"]
@@ -88,7 +88,7 @@ class Android17WorkflowTests(unittest.TestCase):
         self.assertIn("build-a17-6-18", jobs)
         job = jobs["build-a17-6-18"]
         self.assertTrue(job["uses"].endswith("kernel-a17-6-18.yml"))
-        self.assertIs(job["with"]["cancel_susfs"], True)
+        self.assertIs(job["with"]["cancel_susfs"], False)
         self.assertIs(read("kernel-a17-6-18.yml")["jobs"]["build-kernel-a17-6-18"]["with"]["use_zram"], False)
 
     def test_both_builders_skip_susfs_dependencies_when_disabled(self):
@@ -175,6 +175,25 @@ class Android17WorkflowTests(unittest.TestCase):
             source = script.read_text()
             self.assertNotIn("cctv18", source)
             self.assertNotIn("-Wno-error", source)
+            susfs_options = (
+                "CONFIG_KSU_SUSFS=y\nCONFIG_KSU_SUSFS_SUS_PATH=y\n"
+                "CONFIG_KSU_SUSFS_SUS_MOUNT=y\nCONFIG_KSU_SUSFS_SUS_KSTAT=y\n"
+                "CONFIG_KSU_SUSFS_SUS_MAP=y\nCONFIG_KSU_SUSFS_OPEN_REDIRECT=y\n"
+                "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y\n"
+                "# CONFIG_KSU_TRACEPOINT_HOOK is not set\n"
+                "# CONFIG_KSU_MANUAL_HOOK is not set\n")
+            resolved.write_text(
+                "CONFIG_KSU=y\nCONFIG_KALLSYMS=y\nCONFIG_KALLSYMS_ALL=y\n"
+                "# CONFIG_KSU_MULTI_MANAGER_SUPPORT is not set\n" + susfs_options)
+            env["ENABLE_SUSFS"] = "true"
+            enabled = subprocess.run([BASH, script.as_posix()], env=env,
+                                     capture_output=True, text=True)
+            self.assertEqual(enabled.returncode, 0, enabled.stdout + enabled.stderr)
+            resolved.write_text(resolved.read_text().replace("CONFIG_KSU_SUSFS_SUS_MAP=y\n", ""))
+            missing = subprocess.run([BASH, script.as_posix()], env=env,
+                                     capture_output=True, text=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("missing: CONFIG_KSU_SUSFS_SUS_MAP=y", missing.stdout)
 
 
 if __name__ == "__main__":
