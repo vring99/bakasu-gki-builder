@@ -4,8 +4,20 @@ import json
 from pathlib import Path
 import re
 import sys
+import tarfile
 
 from read_kmi_generation import read_generation
+
+
+def header_record(data, path):
+    match = re.search(rb'(?m)^#define UTS_RELEASE "([^"]+)"[ \t]*\r?$', data)
+    if not match:
+        raise ValueError("Malformed generated UTS_RELEASE header")
+    release = match[1].decode("ascii")
+    if not release.startswith("6.18.") or "-android17-" not in release:
+        raise ValueError("Generated release header is outside Android 17 / 6.18")
+    return {"path": path, "utsrelease": release,
+            "sha256": hashlib.sha256(data).hexdigest()}
 
 
 def attest(root):
@@ -18,15 +30,19 @@ def attest(root):
     for path in candidates:
         if not path.is_file():
             continue
-        data = path.read_bytes()
-        match = re.search(rb'(?m)^#define UTS_RELEASE "([^"]+)"[ \t]*\r?$', data)
-        if not match:
-            raise ValueError("Malformed generated UTS_RELEASE header")
-        release = match[1].decode("ascii")
-        if not release.startswith("6.18.") or "-android17-" not in release:
-            raise ValueError("Generated release header is outside Android 17 / 6.18")
-        headers.append({"path": str(path.relative_to(root)), "utsrelease": release,
-                        "sha256": hashlib.sha256(data).hexdigest()})
+        headers.append(header_record(path.read_bytes(), str(path.relative_to(root))))
+    # Kleaf's kernel action archives its generated headers instead of retaining OUT_DIR.
+    archive = root / "bazel-bin/common/kernel_aarch64/out-dir-kernel-headers.tar.gz"
+    if archive.is_file():
+        with tarfile.open(archive, "r:gz") as output:
+            matches = [member for member in output.getmembers()
+                       if member.name.removeprefix("./") == "include/generated/utsrelease.h"]
+            if len(matches) != 1 or not matches[0].isfile() or not 0 < matches[0].size <= 4096:
+                raise ValueError("Missing, duplicate or invalid Kleaf generated release header")
+            with output.extractfile(matches[0]) as stream:
+                data = stream.read()
+        headers.append(header_record(data, str(archive.relative_to(root)) +
+                                     "!include/generated/utsrelease.h"))
     if not headers or len({h["utsrelease"] for h in headers}) != 1:
         raise ValueError("Missing or conflicting actual generated release headers")
     evidence = []

@@ -1,7 +1,9 @@
 """Regression checks for source identity and actual 6.18 generated headers."""
 import importlib.util
+import io
 from pathlib import Path
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -38,6 +40,47 @@ class GenerationTests(unittest.TestCase):
             self.fixture(root).unlink()
             with self.assertRaisesRegex(ValueError, "Missing"):
                 generation.attest(root)
+
+    def test_kleaf_generated_header_archive_is_read_without_extraction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            header = self.fixture(root)
+            data = header.read_bytes()
+            header.unlink()
+            archive = root / "bazel-bin/common/kernel_aarch64/out-dir-kernel-headers.tar.gz"
+            archive.parent.mkdir(parents=True)
+            with tarfile.open(archive, "w:gz") as output:
+                member = tarfile.TarInfo("include/generated/utsrelease.h")
+                member.size = len(data)
+                output.addfile(member, io.BytesIO(data))
+            result = generation.attest(root)
+            self.assertEqual(result["generated_headers"][0]["utsrelease"],
+                             "6.18.32-android17-g123-ab123")
+            self.assertIn("out-dir-kernel-headers.tar.gz!",
+                          result["generated_headers"][0]["path"])
+            self.assertFalse(header.exists())
+
+    def test_kleaf_archive_duplicate_or_link_header_is_rejected(self):
+        for duplicate in (False, True):
+            with self.subTest(duplicate=duplicate), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                header = self.fixture(root)
+                data = header.read_bytes()
+                header.unlink()
+                archive = root / "bazel-bin/common/kernel_aarch64/out-dir-kernel-headers.tar.gz"
+                archive.parent.mkdir(parents=True)
+                with tarfile.open(archive, "w:gz") as output:
+                    member = tarfile.TarInfo("include/generated/utsrelease.h")
+                    member.size = len(data)
+                    if not duplicate:
+                        member.type = tarfile.SYMTYPE
+                        member.linkname = "/untrusted/header"
+                        output.addfile(member)
+                    else:
+                        output.addfile(member, io.BytesIO(data))
+                        output.addfile(member, io.BytesIO(data))
+                with self.assertRaises(ValueError):
+                    generation.attest(root)
 
     def test_conflicting_generated_headers_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
