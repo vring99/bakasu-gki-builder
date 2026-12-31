@@ -2,7 +2,7 @@ name: Verify private BakaSU source
 
 on:
   push:
-    branches: [codex/pro-35305, codex/35315-full-20261129, codex/35335-gki-20261203, codex/35345-full-20261205, codex/35355-full-20261211, codex/35355-full-20261212, codex/35365-full-20261218, codex/35365-v2-cert-b-test]
+    branches: [codex/pro-35305, codex/35315-full-20261129, codex/35335-gki-20261203, codex/35345-full-20261205, codex/35355-full-20261211, codex/35355-full-20261212, codex/35365-full-20261218, codex/35365-v2-cert-b-test, codex/35375-full-f2de4106]
     paths:
       - scripts/checkout_bakasu.sh
       - scripts/fetch_common_source.sh
@@ -28,6 +28,8 @@ jobs:
         run: python3 -m unittest -v scripts.tests.test_common_source
       - name: Verify upstream SUSFS kallsyms partial-hunk regression
         run: CC=clang python3 -m unittest -v scripts.tests.test_susfs_kallsyms
+      - name: Verify release and generated KMI attestation
+        run: python3 -m unittest -v scripts.tests.test_35375_attestation
       - name: Verify exact source and native version
         env:
           BAKASU_DEPLOY_KEY: ${{ secrets.BAKASU_DEPLOY_KEY }}
@@ -48,11 +50,12 @@ jobs:
               return call_int_hook(inode_getattr, 0, path);
           }
           EOF
-          bash "$GITHUB_WORKSPACE/scripts/checkout_bakasu.sh" 3d2a9ac4a49c48cdeba78d50083d23cbf3e74759
+          bash "$GITHUB_WORKSPACE/scripts/checkout_bakasu.sh" f2de41068ba2eb1a319fcb64118fc7eeeba81822
           python3 "$GITHUB_WORKSPACE/scripts/check_bakasu_proc_native.py" .
+          python3 "$GITHUB_WORKSPACE/scripts/audit_bakasu_release.py" KernelSU
           grep -A1 -F 'if (which == PRIO_USER)' KernelSU/kernel/feature/proc_app_query.c | grep -F 'return false;'
           echo 'BakaSU PRIO_USER aggregate delegates to the native syscall chain'
-          grep -Fx 'KSU_VERSION := 35365' KernelSU/kernel/Kbuild
+          grep -Fx 'KSU_VERSION := 35375' KernelSU/kernel/Kbuild
           grep -Fx 'kernelsu-objs += feature/proc_app_access.o' KernelSU/kernel/Kbuild
           grep -Fx 'kernelsu-objs += feature/proc_app_query.o' KernelSU/kernel/Kbuild
           python3 - <<'PY'
@@ -74,8 +77,8 @@ jobs:
           print('Release manager certificate verified:', digest)
           PY
           grep -Fx '4.3.0'  KernelSU/kernel/VERSION
-          grep -Fx 'extra["managerVersionCode"] = 35365' KernelSU/manager/build.gradle.kts
-          grep -Fx 'const MAINTENANCE_VERSION_CODE: u32 = 35365;' KernelSU/userspace/ksud/build.rs
+          grep -Fx 'extra["managerVersionCode"] = 35375' KernelSU/manager/build.gradle.kts
+          grep -Fx 'const MAINTENANCE_VERSION_CODE: u32 = 35375;' KernelSU/userspace/ksud/build.rs
           test -L common/drivers/kernelsu
           (
             cd KernelSU

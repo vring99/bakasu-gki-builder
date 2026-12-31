@@ -59,6 +59,9 @@ image)
         echo "::warning::No unmodified effective .config available; builtin config not attested"
     fi
     echo "BakaSU builtin runtime LSM order and active slots are not established by CI"
+    if [[ "$pro_version" == 35375 && "$version" == 6.18 ]]; then
+        python3 "$(dirname "$0")/attest_gki_generation.py" "$root"
+    fi
     ;;
 *)
     exit 2
