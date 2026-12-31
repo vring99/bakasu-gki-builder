@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WF = ROOT / ".github/workflows"
 BUILDERS = ("build.yml", "build-make.yml") if (WF / "build.yml").exists() else (
     "Build Kernel OnePlus.yml", "build-kernel-original-make.yml")
-PIN = "f2de41068ba2eb1a319fcb64118fc7eeeba81822"
+PIN = "5f1a95db107d40334968fe35e35c1a7f1a96e9e9"
 
 
 class CheckoutBranchTests(unittest.TestCase):

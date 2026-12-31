@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 
-PIN = "f2de41068ba2eb1a319fcb64118fc7eeeba81822"
+PIN = "5f1a95db107d40334968fe35e35c1a7f1a96e9e9"
 CURRENT = "cb2298a6fa55b2026548e0fcf409548df95ee676680fa9ac463ed6a23ca3205b"
 LEGACY = "4467a1d3c7ca99f505643f8a60ef5d98ebb08cc6bf043c82be4f668ffc737e0b"
 
@@ -19,6 +19,12 @@ def audit(root):
         raise ValueError("Pro checkout does not match the fixed release source")
     subprocess.run(["git", "-C", str(root), "diff", "--exit-code", "HEAD", "--",
                     "kernel", "uapi", "userspace"], check=True)
+    expected_trees = {'kernel': '2891ae2106564a1b73b3e0ebac459eebd1f32266', 'uapi': '8c45e1953d1c3ef7b7b3b5ff2c9e471e54992676', 'userspace': '7770fd03664fdbf2d2c10130424bfab9db7be57c'}
+    trees = {name: subprocess.check_output(
+        ["git", "-C", str(root), "rev-parse", "HEAD:" + name],
+        text=True).strip() for name in expected_trees}
+    if trees != expected_trees:
+        raise ValueError("Fixed vivo repair source trees do not match")
     read = lambda path: (root / path).read_text(encoding="utf-8")
     for path, expression in (
             ("kernel/Kbuild", r"(?m)^KSU_VERSION := 35375$"),
@@ -45,7 +51,7 @@ def audit(root):
         raise ValueError("GET_INFO UAPI assignment is missing")
     return {"source_sha": head, "version": 35375, "main_version": "4.3.0",
             "uapi": 7, "current_manager_sha256": CURRENT,
-            "legacy_manager_sha256": LEGACY, "native_source_pristine": True}
+            "legacy_manager_sha256": LEGACY, "native_source_pristine": True, "source_trees": trees}
 
 
 if __name__ == "__main__":
